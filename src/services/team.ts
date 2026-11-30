@@ -8,6 +8,8 @@ import { NotFoundError, UserError, assert } from "@/lib/errors";
 import { addDays, today } from "@/lib/dates";
 import { zDate, zOptText, zText } from "@/lib/forms";
 import { notifyRoles, notifyUsers } from "@/lib/notify";
+import { storage } from "@/lib/storage";
+import { storeFile, type UploadFile } from "./documents";
 
 const day = (d: Date) => d.toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const span = (a: Date, b: Date) => (a.getTime() === b.getTime() ? day(a) : `${day(a)} – ${day(b)}`);
@@ -184,14 +186,33 @@ async function memberOf(actor: Actor, conversationId: string) {
   return m;
 }
 
-export async function sendMessage(actor: Actor, conversationId: string, text: string) {
+export const MAX_CHAT_FILES = 10;
+const isImage = (f: { name: string; type: string }) => f.type.startsWith("image/") || /\.(jpe?g|png|gif|webp|heic|bmp)$/i.test(f.name);
+/** Short preview text for a message: its text, or what was attached. */
+export function messagePreview(body: string, files: { fileName: string; mimeType: string }[]) {
+  if (body) return body;
+  if (!files.length) return "";
+  const photos = files.filter((f) => isImage({ name: f.fileName, type: f.mimeType })).length;
+  if (photos === files.length) return photos === 1 ? "📷 Photo" : `📷 ${photos} photos`;
+  return files.length === 1 ? `📎 ${files[0].fileName}` : `📎 ${files.length} files`;
+}
+
+export async function sendMessage(actor: Actor, conversationId: string, text: string, files: UploadFile[] = []) {
   await memberOf(actor, conversationId);
   const body = text.trim();
-  assert(body.length, "Write a message.");
+  assert(body.length || files.length, "Write a message or attach something.");
   assert(body.length <= 5000, "Message is too long.");
+  assert(files.length <= MAX_CHAT_FILES, `Send at most ${MAX_CHAT_FILES} files at a time.`);
+  // Store files first (outside the transaction); a failed send just leaves unreferenced files.
+  const stored: { fileName: string; mimeType: string; size: number; storageKey: string }[] = [];
+  for (const f of files) {
+    const { key } = await storeFile(f);
+    stored.push({ fileName: f.name.slice(-200), mimeType: f.type || "application/octet-stream", size: f.data.length, storageKey: key });
+  }
   return tx(async (t) => {
     const now = new Date();
-    const m = await t.message.create({ data: { conversationId, authorId: actor.id, body } });
+    const m = await t.message.create({ data: { conversationId, authorId: actor.id, body, attachments: { create: stored } } });
+    const preview = messagePreview(body, stored);
     await t.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: now } });
     await t.conversationMember.update({ where: { conversationId_userId: { conversationId, userId: actor.id } }, data: { lastReadAt: now } });
     // One unread alert per chat: don't pile up a bell alert for every message.
@@ -199,7 +220,7 @@ export async function sendMessage(actor: Actor, conversationId: string, text: st
     const conv = await t.conversation.findUnique({ where: { id: conversationId } });
     for (const mem of members) {
       const key = `msg:${conversationId}:${mem.userId}`;
-      const n = { type: "message", title: conv?.title ? `${conv.title}: new message` : `Message from ${actor.name}`, body: `${actor.name}: ${body.slice(0, 160)}`, link: `/messages/${conversationId}` };
+      const n = { type: "message", title: conv?.title ? `${conv.title}: new message` : `Message from ${actor.name}`, body: `${actor.name}: ${preview.slice(0, 160)}`, link: `/messages/${conversationId}` };
       await t.notification.upsert({ where: { userId_dedupeKey: { userId: mem.userId, dedupeKey: key } }, create: { ...n, userId: mem.userId, dedupeKey: key }, update: { ...n, readAt: null, createdAt: now } });
     }
     return m;
@@ -209,7 +230,7 @@ export async function sendMessage(actor: Actor, conversationId: string, text: st
 export async function myConversations(actor: Actor) {
   const convs = await prisma.conversation.findMany({
     where: { members: { some: { userId: actor.id } } },
-    include: { members: true, messages: { orderBy: { createdAt: "desc" }, take: 1 } },
+    include: { members: true, messages: { orderBy: { createdAt: "desc" }, take: 1, include: { attachments: { select: { fileName: true, mimeType: true } } } } },
     orderBy: { lastMessageAt: "desc" },
     take: 100,
   });
@@ -221,7 +242,7 @@ export async function myConversations(actor: Actor) {
       id: c.id,
       name: c.title ?? c.members.filter((m) => m.userId !== actor.id).map((m) => names.get(m.userId) ?? "Removed user").join(", "),
       group: !!c.title,
-      last: last ? { text: last.body, at: last.createdAt, mine: last.authorId === actor.id } : null,
+      last: last ? { text: messagePreview(last.body, last.attachments), at: last.createdAt, mine: last.authorId === actor.id } : null,
       unread: !!last && last.authorId !== actor.id && (!me.lastReadAt || me.lastReadAt < last.createdAt),
     };
   });
@@ -229,7 +250,7 @@ export async function myConversations(actor: Actor) {
 
 export async function openConversation(actor: Actor, id: string) {
   await memberOf(actor, id);
-  const c = await prisma.conversation.findUnique({ where: { id }, include: { members: true, messages: { orderBy: { createdAt: "asc" }, take: 500 } } });
+  const c = await prisma.conversation.findUnique({ where: { id }, include: { members: true, messages: { orderBy: { createdAt: "asc" }, take: 500, include: { attachments: { orderBy: { createdAt: "asc" } } } } } });
   if (!c) throw new NotFoundError("Conversation");
   const now = new Date();
   await prisma.conversationMember.update({ where: { conversationId_userId: { conversationId: id, userId: actor.id } }, data: { lastReadAt: now } });
@@ -253,4 +274,12 @@ export async function messageDirectory(actor: Actor) {
 async function userNames(ids: string[]) {
   const us = await prisma.user.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true, name: true } });
   return new Map(us.map((u) => [u.id, u.name]));
+}
+
+/** A chat attachment, only for members of that chat. */
+export async function readMessageAttachment(actor: Actor, id: string) {
+  const a = await prisma.messageAttachment.findUnique({ where: { id }, include: { message: { select: { conversationId: true } } } });
+  if (!a) throw new NotFoundError("File");
+  await memberOf(actor, a.message.conversationId);
+  return { attachment: a, data: await storage().get(a.storageKey) };
 }

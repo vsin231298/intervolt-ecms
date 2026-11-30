@@ -9,6 +9,7 @@ import * as projects from "@/services/projects";
 import * as labour from "@/services/labour";
 import * as team from "@/services/team";
 import type { Actor } from "@/lib/actor";
+process.env.STORAGE_LOCAL_DIR = "./storage-test";
 
 let pm: Actor, jordan: Actor, andy: Actor, est: Actor;
 let jobId: string, wJ: string, wA: string;
@@ -183,5 +184,26 @@ describe("create shift: new job", () => {
     expect(r.published).toBeGreaterThan(0);
     expect(await prisma.labourAssignment.count({ where: { projectId: r.project.id, date: t0 } })).toBe(2);
     await expect(labour.scheduleNewJob(jordan, { customer: "X Y", address: "1 Main St" }, { workerIds: [wJ], fromDate: t0, toDate: t0, includeWeekends: true })).rejects.toThrow();
+  });
+});
+
+describe("messages: photos and documents", () => {
+  it("sends files with or without text; only chat members can open them", async () => {
+    const c = await team.startConversation(andy, [pm.id]);
+    await expect(team.sendMessage(andy, c.id, "  ")).rejects.toThrow(/Write a message or attach/);
+    await expect(team.sendMessage(andy, c.id, "", [{ name: "virus.exe", type: "application/octet-stream", data: Buffer.from("x") }])).rejects.toThrow(/not allowed/);
+    const photo = { name: "panel.jpg", type: "image/jpeg", data: Buffer.from("fake-jpeg") };
+    const doc = { name: "quote.pdf", type: "application/pdf", data: Buffer.from("%PDF-1.4") };
+    const m = await team.sendMessage(andy, c.id, "", [photo, doc]);
+    const att = await prisma.messageAttachment.findMany({ where: { messageId: m.id } });
+    expect(att.map((a) => a.fileName).sort()).toEqual(["panel.jpg", "quote.pdf"]);
+    const n = await prisma.notification.findFirstOrThrow({ where: { userId: pm.id, dedupeKey: `msg:${c.id}:${pm.id}` } });
+    expect(n.body).toContain("2 files");
+    expect((await team.myConversations(pm)).find((x) => x.id === c.id)!.last!.text).toBe("📎 2 files");
+    const got = await team.readMessageAttachment(pm, att[0].id);
+    expect(got.data.length).toBeGreaterThan(0);
+    await expect(team.readMessageAttachment(jordan, att[0].id)).rejects.toThrow();
+    await team.sendMessage(andy, c.id, "", [photo]);
+    expect((await team.myConversations(andy)).find((x) => x.id === c.id)!.last!.text).toBe("📷 Photo");
   });
 });

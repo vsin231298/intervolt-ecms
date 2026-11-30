@@ -1018,14 +1018,29 @@ model ConversationMember {
 }
 
 model Message {
-  id             String       @id @default(cuid())
+  id             String              @id @default(cuid())
   conversationId String
-  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversation   Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   authorId       String
   body           String
-  createdAt      DateTime     @default(now())
+  createdAt      DateTime            @default(now())
+  attachments    MessageAttachment[]
 
   @@index([conversationId, createdAt])
+}
+
+/// Photo or document sent in a chat. Only chat members can open it.
+model MessageAttachment {
+  id         String   @id @default(cuid())
+  messageId  String
+  message    Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  fileName   String
+  mimeType   String
+  size       Int
+  storageKey String
+  createdAt  DateTime @default(now())
+
+  @@index([messageId])
 }
 
 model LabourAssignment {

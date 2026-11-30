@@ -1,6 +1,6 @@
 "use server";
 
-import { run, str, type ActionState } from "@/lib/action";
+import { filesFrom, run, str, type ActionState } from "@/lib/action";
 import { zBool } from "@/lib/forms";
 import { parseDate } from "@/lib/dates";
 import { UserError } from "@/lib/errors";
@@ -93,8 +93,8 @@ export async function startConversationAction(_p: ActionState, fd: FormData) {
   });
 }
 export async function sendMessageAction(_p: ActionState, fd: FormData) {
-  return run(fd, async (actor, d) => {
-    await team.sendMessage(actor, str(d.conversationId), str(d.body));
+  return run(fd, async (actor, d, fd) => {
+    await team.sendMessage(actor, str(d.conversationId), str(d.body), await filesFrom(fd, "files"));
     return "Sent.";
   });
 }

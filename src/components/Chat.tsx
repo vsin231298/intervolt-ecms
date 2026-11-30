@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
-import { Send } from "lucide-react";
+import { Camera, FileText, Image as ImageIcon, Plus, Send, X } from "lucide-react";
 import type { ActionState } from "@/lib/action";
 
 type Action = (prev: ActionState, fd: FormData) => Promise<ActionState>;
@@ -27,19 +27,62 @@ function SendBtn() {
   return <button type="submit" disabled={pending} aria-label="Send" className="btn btn-primary h-11 w-11 shrink-0 p-0"><Send className="h-4 w-4" /></button>;
 }
 
+const DOC_TYPES = ".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.dwg,.dxf,.zip,image/*";
+const MAX_FILES = 10;
+
 export function ChatBox({ action, conversationId }: { action: Action; conversationId: string }) {
   const [state, formAction] = useActionState(action, {} as ActionState);
   const ref = useRef<HTMLFormElement>(null);
+  const hidden = useRef<HTMLInputElement>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [menu, setMenu] = useState(false);
+  const [warn, setWarn] = useState<string | null>(null);
+  const sync = (list: File[]) => {
+    setFiles(list);
+    if (hidden.current) { const dt = new DataTransfer(); list.forEach((f) => dt.items.add(f)); hidden.current.files = dt.files; }
+  };
+  const add = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    const next = [...files, ...picked];
+    setWarn(next.length > MAX_FILES ? `Max ${MAX_FILES} files per message.` : null);
+    sync(next.slice(0, MAX_FILES));
+    setMenu(false);
+  };
   useEffect(() => {
-    if (state.ok) { ref.current?.reset(); document.getElementById("end")?.scrollIntoView({ block: "end" }); }
+    if (state.ok) { ref.current?.reset(); sync([]); setWarn(null); document.getElementById("end")?.scrollIntoView({ block: "end" }); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
+  const pick = "flex flex-col items-center gap-1 rounded-lg bg-white px-2 py-3 text-xs font-medium text-slate-700 shadow-sm ring-1 ring-slate-200 active:bg-slate-100";
   return (
-    <form ref={ref} action={formAction} className="sticky bottom-0 relative flex items-end gap-2 bg-slate-50 py-2">
+    <form ref={ref} action={formAction} className="sticky bottom-0 relative space-y-2 bg-slate-50 py-2">
       <input type="hidden" name="conversationId" value={conversationId} />
-      <textarea name="body" required rows={1} placeholder="Type a message" className="input min-h-11 flex-1 resize-none"
-        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && window.matchMedia("(pointer: fine)").matches) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
-      <SendBtn />
-      {state.error ? <p role="alert" className="absolute -top-6 text-xs text-red-700">{state.error}</p> : null}
+      <input ref={hidden} type="file" name="files" multiple hidden />
+      {files.length ? (
+        <div className="flex flex-wrap gap-2">
+          {files.map((f, i) => (
+            <span key={i} className="flex max-w-[14rem] items-center gap-1.5 rounded-full bg-white py-1 pl-1 pr-2 text-xs shadow-sm ring-1 ring-slate-200">
+              {f.type.startsWith("image/") ? <img src={URL.createObjectURL(f)} alt="" className="h-7 w-7 rounded-full object-cover" /> : <FileText className="ml-1 h-4 w-4 text-slate-500" />}
+              <span className="truncate">{f.name}</span>
+              <button type="button" aria-label={`Remove ${f.name}`} onClick={() => sync(files.filter((_, j) => j !== i))} className="text-slate-400 hover:text-slate-700"><X className="h-3.5 w-3.5" /></button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {menu ? (
+        <div className="grid grid-cols-3 gap-2">
+          <label className={pick}><Camera className="h-5 w-5" />Take picture<input type="file" accept="image/*" capture="environment" hidden onChange={add} /></label>
+          <label className={pick}><ImageIcon className="h-5 w-5" />Photos<input type="file" accept="image/*" multiple hidden onChange={add} /></label>
+          <label className={pick}><FileText className="h-5 w-5" />Document<input type="file" accept={DOC_TYPES} multiple hidden onChange={add} /></label>
+        </div>
+      ) : null}
+      <div className="flex items-end gap-2">
+        <button type="button" aria-label="Attach photo or document" aria-expanded={menu} onClick={() => setMenu(!menu)} className={"btn h-11 w-11 shrink-0 p-0 " + (menu ? "btn-primary" : "btn-secondary")}><Plus className={"h-5 w-5 transition-transform " + (menu ? "rotate-45" : "")} /></button>
+        <textarea name="body" required={!files.length} rows={1} placeholder={files.length ? "Add a note (optional)" : "Type a message"} className="input min-h-11 flex-1 resize-none"
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && window.matchMedia("(pointer: fine)").matches) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
+        <SendBtn />
+      </div>
+      {state.error || warn ? <p role="alert" className="text-xs text-red-700">{state.error ?? warn}</p> : null}
     </form>
   );
 }

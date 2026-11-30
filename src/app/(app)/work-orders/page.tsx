@@ -41,7 +41,7 @@ export default async function WorkOrders({ searchParams }: { searchParams: Promi
   const day = (d: Date) => d.toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
   return (
     <div className="space-y-4">
-      <PageHeader title="Work Orders" subtitle="Everything the guys have submitted from the field app." actions={canAsk ? (
+      <PageHeader title="Work Orders" subtitle="Everything electricians have submitted from the field app." actions={canAsk ? (
         <Drawer label="Request work order" className="btn btn-primary">
           <ActionForm action={requestWorkOrderAction} className="space-y-3">
             <div className="label">Who *</div>

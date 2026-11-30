@@ -20,7 +20,7 @@ export function ShiftJobPicker({ jobs }: { jobs: { id: string; label: string }[]
         <div className="grid grid-cols-2 gap-3">
           <Field label="Client name *"><input name="customer" required className="input" /></Field>
           <Field label="Client phone"><input name="phone" className="input" /></Field>
-          <Field label="Job location (address) *" className="col-span-2" hint="Pick from the suggestions so the guys can clock in there.">
+          <Field label="Job location (address) *" className="col-span-2" hint="Pick from the suggestions so electricians can clock in there.">
             <AddressInput name="address" required placeholder="Start typing the address" latName="lat" lngName="lng" />
           </Field>
         </div>

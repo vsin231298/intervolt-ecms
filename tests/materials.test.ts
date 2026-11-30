@@ -27,7 +27,7 @@ beforeAll(async () => {
 });
 
 describe("material requests", () => {
-  it("guy requests; office processes and delivers; guy receives with packing slip", async () => {
+  it("electrician requests; office processes and delivers; guy receives with packing slip", async () => {
     expect(() => mat.parseItems(["14/2 NMD90", ""], ["", ""], ["", ""])).toThrow(/Enter a quantity|more than 0/);
     const items = mat.parseItems(["14/2 NMD90", "Decora switch", ""], ["2", "10", ""], ["box", "", ""]);
     expect(items).toEqual([{ description: "14/2 NMD90", quantity: 2, unit: "box" }, { description: "Decora switch", quantity: 10, unit: "ea" }]);
@@ -59,7 +59,26 @@ describe("material requests", () => {
     await expect(mat.receiveRequest(jordan, mr.id, [])).rejects.toThrow(/Already received/);
   });
 
-  it("guy can cancel his own pending request", async () => {
+  it("electrician types the job name; office tags it to a WO; pickups log straight as received", async () => {
+    await expect(mat.requestMaterial(andy, null, [{ description: "Tape", quantity: 1, unit: "ea" }], {})).rejects.toThrow(/job name/);
+    const mr = await mat.requestMaterial(andy, null, [{ description: "Tape", quantity: 2, unit: "ea" }], { jobName: "Smith reno" }, [photo("p.jpg")]);
+    expect(mr.projectId).toBeNull();
+    expect(mr.number).toMatch(/^MR-\d{4}$/);
+    expect((await mat.officeRequests(office, "pending", { untagged: true })).map((r) => r.jobName)).toContain("Smith reno");
+    const f = await prisma.materialRequestFile.findFirstOrThrow({ where: { materialRequestId: mr.id } });
+    expect((await mat.readMaterialFile(andy, f.id)).data.length).toBeGreaterThan(0);
+    await expect(mat.readMaterialFile(jordan, f.id)).rejects.toThrow();
+    await expect(mat.tagRequestJob(andy, mr.id, jobId)).rejects.toThrow();
+    await mat.tagRequestJob(office, mr.id, jobId);
+    expect((await mat.officeRequests(office, "pending", { projectId: jobId })).some((r) => r.id === mr.id)).toBe(true);
+
+    const pk = await mat.requestMaterial(andy, null, [{ description: "Octagon box", quantity: 4, unit: "ea" }], { jobName: "Smith reno", source: "PICKUP" });
+    expect(pk.status).toBe("RECEIVED");
+    expect(pk.source).toBe("PICKUP");
+    expect((await mat.officeRequests(office, "received")).some((r) => r.id === pk.id)).toBe(true);
+  });
+
+  it("electrician can cancel their own pending request", async () => {
     const mr = await mat.requestMaterial(jordan, jobId, [{ description: "Wire nuts", quantity: 1, unit: "box" }], {});
     await mat.cancelRequest(jordan, mr.id);
     expect((await prisma.materialRequest.findUniqueOrThrow({ where: { id: mr.id } })).status).toBe("CANCELLED");
@@ -67,7 +86,7 @@ describe("material requests", () => {
 });
 
 describe("daily material used", () => {
-  it("guy sends today's list; office sees totals by job", async () => {
+  it("electrician sends today's list; office sees totals by job", async () => {
     expect(await mat.sentUsageToday(jordan.id, jobId)).toBe(false);
     await mat.logDailyUsage(jordan, jobId, today(), mat.parseItems(["14/2 NMD90", "Octagon box"], ["60", "6"], ["m", ""]));
     await mat.logDailyUsage(jordan, jobId, today(), mat.parseItems(["14/2 nmd90"], ["15"], ["M"]));

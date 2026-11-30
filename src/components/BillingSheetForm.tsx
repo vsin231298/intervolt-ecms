@@ -15,7 +15,7 @@ const fmtDay = (iso: string | null) => (iso ? new Date(`${iso}T12:00:00Z`).toLoc
 
 const SECTIONS: { kind: Kind; title: string; qty: string; price: string; add: string; hint: string }[] = [
   { kind: "LABOUR", title: "Labour", qty: "Hours", price: "Rate $/h", add: "Add labour", hint: "Hours come from clock-in/out." },
-  { kind: "MATERIAL", title: "Materials", qty: "Qty", price: "Price $", add: "Add material", hint: "From what the guys wrote. Add prices." },
+  { kind: "MATERIAL", title: "Materials", qty: "Qty", price: "Price $", add: "Add material", hint: "From what the electricians wrote. Add prices." },
   { kind: "OTHER", title: "Other", qty: "Qty", price: "Amount $", add: "Add other", hint: "Parking, disposal, permits…" },
 ];
 
@@ -43,7 +43,7 @@ export function BillingSheetForm({ projectId, description, lines, taxPercent }: 
         <section className="card p-4">
           <h2 className="mb-2 font-semibold">Description for the invoice</h2>
           <textarea value={desc} onChange={(e) => setDesc(e.target.value)} rows={4} className="input text-base leading-relaxed" placeholder="Write what goes on the invoice" />
-          <p className="mt-1 text-xs text-slate-500">Starts from the guys&apos; notes. Their originals stay as they wrote them.</p>
+          <p className="mt-1 text-xs text-slate-500">Starts from the electricians&apos; notes. Their originals stay as they wrote them.</p>
         </section>
         {SECTIONS.map((sec) => {
           const mine = rows.filter((r) => r.kind === sec.kind);

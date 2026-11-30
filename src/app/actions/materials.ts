@@ -9,8 +9,9 @@ const items = (fd: FormData) => mat.parseItems(fd.getAll("itemName").map(String)
 
 export async function requestMaterialAction(_p: ActionState, fd: FormData) {
   return run(fd, async (actor, d, fd) => {
-    await mat.requestMaterial(actor, str(d.projectId), items(fd), mat.requestSchema.parse({ neededBy: str(d.neededBy), notes: str(d.notes) }), await filesFrom(fd, "photos"));
-    return "Request sent. Office will update the status.";
+    const input = mat.requestSchema.parse({ jobName: str(d.jobName), neededBy: str(d.neededBy), notes: str(d.notes), source: str(d.source) || "REQUEST" });
+    await mat.requestMaterial(actor, str(d.projectId) || null, items(fd), input, await filesFrom(fd, "photos"));
+    return input.source === "PICKUP" ? "Pickup logged. Thanks!" : "Request sent. Office will update the status.";
   });
 }
 
@@ -42,5 +43,12 @@ export async function dailyUsageAction(_p: ActionState, fd: FormData) {
     const day = parseDate(str(d.usedOn)) ?? today();
     const n = await mat.logDailyUsage(actor, str(d.projectId), day, items(fd), str(d.note));
     return `Sent ${n} item${n === 1 ? "" : "s"}. Thanks!`;
+  });
+}
+
+export async function tagMaterialJobAction(_p: ActionState, fd: FormData) {
+  return run(fd, async (actor, d) => {
+    await mat.tagRequestJob(actor, str(d.id), str(d.projectId) || null);
+    return str(d.projectId) ? "Tagged to job." : "Job tag removed.";
   });
 }

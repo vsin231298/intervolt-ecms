@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { addDays, fmtDate, fmtDateTime, isoDate, today } from "@/lib/dates";
 import { qty } from "@/lib/money";
 import { Badge, Card, Field, Notice, Options } from "@/components/ui";
+import { MaterialRequestForm } from "@/components/MaterialRequestForm";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { ClockForm, SignaturePad } from "@/components/FieldClient";
 import { JOB_STATUSES, fieldViewAccess, firstClockInToday, needsWorkOrder, workerForUser } from "@/services/labour";
@@ -149,21 +150,15 @@ export default async function FieldJob({ params }: { params: Promise<{ projectId
         </ActionForm>
       </Card>
 
-      <Card title="Request material" id="request-material" className="scroll-mt-20">
-        <ActionForm action={requestMaterialAction} className="space-y-3">
-          <input type="hidden" name="projectId" value={p.id} />
-          <ItemRows listId="req-items" suggestions={suggestions} />
-          <div><div className="label mb-1">Needed by</div><NeededBy todayIso={isoDate(today())} tomorrowIso={isoDate(addDays(today(), 1))} /></div>
-          <input name="notes" placeholder="Note (optional), e.g. need it before 9" className="input" />
-          <label className="block text-sm"><span className="text-slate-600">Photo (optional)</span><input type="file" name="photos" accept="image/*" multiple className="mt-1 block w-full text-sm" /></label>
-          <Submit className="btn btn-primary w-full">Send request</Submit>
-        </ActionForm>
+      <Card title="Material" id="request-material" className="scroll-mt-20">
+        <MaterialRequestForm job={{ id: p.id, label: [p.client?.name ?? p.siteContactName ?? p.name, p.location].filter(Boolean).join(" · ") }} listId="req-items" suggestions={suggestions} todayIso={isoDate(today())} tomorrowIso={isoDate(addDays(today(), 1))} />
+        <p className="mt-2 text-xs text-slate-500">For another job: <Link href="/field/materials#new" className="link">Material</Link></p>
         {myReqs.length ? (
           <ul className="mt-3 space-y-1 border-t border-slate-100 pt-2 text-sm">
             {myReqs.slice(0, 4).map((r) => (
               <li key={r.id} className="flex items-center justify-between gap-2">
                 <span className="truncate text-slate-600">{r.lines.length} item{r.lines.length === 1 ? "" : "s"} · {fmtDate(r.createdAt)}</span>
-                <MaterialStatus status={r.status} />
+                {r.source === "PICKUP" ? <span className="text-xs text-slate-500">Picked up</span> : <MaterialStatus status={r.status} />}
               </li>
             ))}
             <li><Link href="/field/materials" className="link text-xs">All my requests</Link></li>

@@ -1,22 +1,24 @@
 /**
  * Field material requests and daily material used.
- * Guys: request → Pending; office marks Processed, then Delivered; guy taps Received with a packing-slip photo.
- * Daily: guys send "material used today" per job; office sees consumption by job and day.
+ * Electrician types the job name and requests → Pending; office tags it to a job (WO #), marks Processed, then Delivered;
+ * electrician taps Received with a packing-slip photo. "Picked up from office" is logged straight as Received.
+ * Daily: electricians send "material used today" per job; office sees consumption by job and day.
  */
 import { z } from "zod";
 import type { Role } from "@prisma/client";
-import { prisma, tx } from "@/lib/db";
+import { prisma, tx, type Tx } from "@/lib/db";
 import type { Actor } from "@/lib/actor";
 import { audit } from "@/lib/audit";
 import { can, isFieldOnly } from "@/lib/rbac";
 import { ForbiddenError, NotFoundError, UserError, assert } from "@/lib/errors";
 import { zOptDate, zOptText, zText } from "@/lib/forms";
 import { notifyRoles, notifyUsers } from "@/lib/notify";
-import { nextProjectNumber } from "@/lib/numbering";
+import { nextCounter } from "@/lib/numbering";
 import { addDays, today } from "@/lib/dates";
 import { loadProject } from "./projects";
 import { assertFieldAccess, workerForUser } from "./labour";
-import { uploadDocument, type UploadFile } from "./documents";
+import { storeFile, type UploadFile } from "./documents";
+import { storage } from "@/lib/storage";
 
 /** Who in the office gets new requests. */
 export const MATERIAL_OFFICE_ROLES: Role[] = ["ADMIN", "PROJECT_MANAGER", "PROCUREMENT", "OFFICE_ADMIN"];
@@ -49,29 +51,83 @@ export function parseItems(names: string[], qtys: string[], units: string[]) {
   return out;
 }
 
-export const requestSchema = z.object({ neededBy: zOptDate, notes: zOptText(1000) });
+export const jobLabel = (j: { name: string; location: string | null; siteContactName: string | null; client: { name: string } | null }) =>
+  [j.client?.name ?? j.siteContactName ?? j.name, j.location].filter(Boolean).join(" · ");
 
-export async function requestMaterial(actor: Actor, projectId: string, items: z.infer<typeof itemSchema>[], input: z.infer<typeof requestSchema>, photos: UploadFile[] = []) {
+export const requestSchema = z.object({ jobName: zOptText(200), neededBy: zOptDate, notes: zOptText(1000), source: z.enum(["REQUEST", "PICKUP"]).default("REQUEST") });
+
+const isImage = (f: UploadFile) => f.type.startsWith("image/") || /\.(jpe?g|png|heic|webp)$/i.test(f.name);
+const label = (mr: { jobName: string | null; project: { name: string } | null }) => mr.project?.name ?? mr.jobName ?? "No job";
+
+async function saveFiles(t: Tx, actor: Actor, materialRequestId: string, kind: "PHOTO" | "SLIP", files: UploadFile[]) {
+  for (const f of files) {
+    const stored = await storeFile(f);
+    await t.materialRequestFile.create({ data: { materialRequestId, kind, fileName: f.name, mimeType: f.type || "application/octet-stream", size: f.data.length, storageKey: stored.key, createdById: actor.id } });
+  }
+}
+
+/**
+ * Electrician request (or "picked up from office" log). Job is what they typed; projectId is set when
+ * they send it from inside a job page. Office can tag it to a job (WO #) later.
+ */
+export async function requestMaterial(actor: Actor, projectId: string | null, items: z.infer<typeof itemSchema>[], raw: z.input<typeof requestSchema>, photos: UploadFile[] = []) {
+  const input = requestSchema.parse(raw);
   assert(can(actor.role, "field.use") || isMaterialOffice(actor), "Not allowed.");
-  await assertFieldAccess(actor, projectId);
+  const jobName = input.jobName?.trim() || null;
+  if (projectId) await assertFieldAccess(actor, projectId);
+  else assert(jobName, "Type the job name.");
   assert(items.length, "Add at least one item.");
   assert(items.length <= 60, "At most 60 items per request.");
   assert(photos.length <= 5, "At most 5 photos.");
-  assert(photos.every((f) => f.type.startsWith("image/") || /\.(jpe?g|png|heic|webp)$/i.test(f.name)), "Photos only.");
-  if (input.neededBy) assert(input.neededBy >= addDays(today(), -1), "Needed-by date is in the past.");
+  assert(photos.every(isImage), "Photos only.");
+  const pickup = input.source === "PICKUP";
+  if (input.neededBy && !pickup) assert(input.neededBy >= addDays(today(), -1), "Needed-by date is in the past.");
   return tx(async (t) => {
-    const p = await loadProject(t, projectId);
-    assert(p.stage !== "CLOSED", "This job is closed. Call office.");
-    const number = await nextProjectNumber(t, p.id, p.number, "MR");
-    const mr = await t.materialRequest.create({ data: { projectId, number, requestedById: actor.id, neededBy: input.neededBy, notes: input.notes, lines: { create: items } } });
-    for (const f of photos) {
-      await uploadDocument(actor, { projectId, module: "PROCUREMENT", category: "Material request photo", title: `Material request photo – ${f.name}`, entityType: "MaterialRequest", entityId: mr.id }, f, t);
+    const p = projectId ? await loadProject(t, projectId) : null;
+    if (p) assert(p.stage !== "CLOSED", "This job is closed. Call office.");
+    const number = `MR-${String(await nextCounter(t, "mr")).padStart(4, "0")}`;
+    const now = new Date();
+    const mr = await t.materialRequest.create({
+      data: {
+        projectId, jobName: jobName ?? p?.name ?? null, number, source: input.source, requestedById: actor.id,
+        neededBy: pickup ? null : input.neededBy, notes: input.notes, lines: { create: items },
+        ...(pickup ? { status: "RECEIVED", receivedAt: now, receivedById: actor.id } : {}),
+      },
+    });
+    await saveFiles(t, actor, mr.id, pickup ? "SLIP" : "PHOTO", photos);
+    const job = p?.name ?? jobName!;
+    const list = `${items.slice(0, 3).map((i) => `${i.quantity} ${i.unit} ${i.description}`).join(", ")}${items.length > 3 ? ` +${items.length - 3} more` : ""}`;
+    await audit(t, actor, { action: pickup ? "materialRequest.pickup" : "materialRequest.create", entityType: "MaterialRequest", entityId: mr.id, projectId: projectId ?? undefined, summary: `${number}: ${actor.name} ${pickup ? "picked up" : "requested"} ${items.length} item(s) for ${job}` });
+    if (!pickup) {
+      const when = input.neededBy ? ` · needed ${input.neededBy.toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })}` : "";
+      await notifyRoles(t, MATERIAL_OFFICE_ROLES, { type: "material.request", title: `Material request: ${job}`, body: `${actor.name}: ${list}${when}`, link: "/materials", projectId: projectId ?? undefined }, actor.id);
     }
-    await audit(t, actor, { action: "materialRequest.create", entityType: "MaterialRequest", entityId: mr.id, projectId, summary: `${number}: ${actor.name} requested ${items.length} item(s)` });
-    const when = input.neededBy ? ` · needed ${input.neededBy.toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })}` : "";
-    await notifyRoles(t, MATERIAL_OFFICE_ROLES, { type: "material.request", title: `Material request: ${p.name}`, body: `${actor.name}: ${items.slice(0, 3).map((i) => `${i.quantity} ${i.unit} ${i.description}`).join(", ")}${items.length > 3 ? ` +${items.length - 3} more` : ""}${when}`, link: "/materials", projectId }, actor.id);
     return mr;
   });
+}
+
+/** Office: tag a request to a job (WO #), or untag it. */
+export async function tagRequestJob(actor: Actor, id: string, projectId: string | null) {
+  requireOffice(actor);
+  return tx(async (t) => {
+    const mr = await t.materialRequest.findUnique({ where: { id } });
+    if (!mr) throw new NotFoundError("Material request");
+    const p = projectId ? await loadProject(t, projectId) : null;
+    await t.materialRequest.update({ where: { id }, data: { projectId: p?.id ?? null } });
+    await audit(t, actor, { action: "materialRequest.tag", entityType: "MaterialRequest", entityId: id, projectId: p?.id, summary: p ? `${mr.number}: tagged to ${p.number} (${p.name})` : `${mr.number}: job tag removed` });
+  });
+}
+
+/** File on a request: requester, office, or anyone on the tagged job. */
+export async function readMaterialFile(actor: Actor, fileId: string) {
+  const f = await prisma.materialRequestFile.findUnique({ where: { id: fileId }, include: { materialRequest: true } });
+  if (!f) throw new NotFoundError("File");
+  const mr = f.materialRequest;
+  if (mr.requestedById !== actor.id && !isMaterialOffice(actor)) {
+    if (!mr.projectId) throw new ForbiddenError();
+    await assertFieldAccess(actor, mr.projectId);
+  }
+  return { file: f, data: await storage().get(f.storageKey) };
 }
 
 const STEP = {
@@ -89,8 +145,8 @@ export async function setRequestStatus(actor: Actor, id: string, status: "PROCES
     assert((step.from as readonly string[]).includes(mr.status), `Already ${FIELD_STATUS[mr.status].toLowerCase()}.`);
     const officeNote = note?.trim() ? note.trim().slice(0, 500) : mr.officeNote;
     await t.materialRequest.update({ where: { id }, data: { status, [step.at]: new Date(), [step.by]: actor.id, officeNote } });
-    await audit(t, actor, { action: `materialRequest.${status.toLowerCase()}`, entityType: "MaterialRequest", entityId: id, projectId: mr.projectId, summary: `${mr.number}: ${step.word}${note?.trim() ? ` (${note.trim()})` : ""}` });
-    await notifyUsers(t, [mr.requestedById], { type: "material.status", title: `Material ${step.word.toLowerCase()}: ${mr.project.name}`, body: officeNote ?? undefined, link: `/field/materials`, projectId: mr.projectId }, actor.id);
+    await audit(t, actor, { action: `materialRequest.${status.toLowerCase()}`, entityType: "MaterialRequest", entityId: id, projectId: mr.projectId ?? undefined, summary: `${mr.number}: ${step.word}${note?.trim() ? ` (${note.trim()})` : ""}` });
+    await notifyUsers(t, [mr.requestedById], { type: "material.status", title: `Material ${step.word.toLowerCase()}: ${label(mr)}`, body: officeNote ?? undefined, link: `/field/materials`, projectId: mr.projectId ?? undefined }, actor.id);
   });
 }
 
@@ -98,17 +154,18 @@ export async function setRequestStatus(actor: Actor, id: string, status: "PROCES
 export async function receiveRequest(actor: Actor, id: string, slips: UploadFile[], note?: string) {
   const mr = await prisma.materialRequest.findUnique({ where: { id }, include: { project: true } });
   if (!mr) throw new NotFoundError("Material request");
-  if (mr.requestedById !== actor.id && !isMaterialOffice(actor)) await assertFieldAccess(actor, mr.projectId);
+  if (mr.requestedById !== actor.id && !isMaterialOffice(actor)) {
+    if (!mr.projectId) throw new ForbiddenError();
+    await assertFieldAccess(actor, mr.projectId);
+  }
   assert(["REQUESTED", "ORDERED", "PROCESSED", "DELIVERED"].includes(mr.status), mr.status === "RECEIVED" ? "Already received." : "This request was cancelled.");
   assert(slips.length <= 5, "At most 5 photos.");
   return tx(async (t) => {
-    for (const f of slips) {
-      await uploadDocument(actor, { projectId: mr.projectId, module: "PROCUREMENT", category: "Packing slip", title: `Packing slip – ${mr.project.name}`, entityType: "MaterialRequest", entityId: mr.id }, f, t);
-    }
+    await saveFiles(t, actor, mr.id, "SLIP", slips);
     const receivedNote = note?.trim() ? note.trim().slice(0, 1000) : null;
     await t.materialRequest.update({ where: { id }, data: { status: "RECEIVED", receivedAt: new Date(), receivedById: actor.id, receivedNote } });
-    await audit(t, actor, { action: "materialRequest.received", entityType: "MaterialRequest", entityId: id, projectId: mr.projectId, summary: `${mr.number}: received by ${actor.name}${slips.length ? ` (${slips.length} packing slip photo${slips.length > 1 ? "s" : ""})` : ", no packing slip"}${receivedNote ? `: ${receivedNote}` : ""}` });
-    if (receivedNote) await notifyRoles(t, MATERIAL_OFFICE_ROLES, { type: "material.received", title: `Material received with a note: ${mr.project.name}`, body: `${actor.name}: ${receivedNote.slice(0, 160)}`, link: "/materials?tab=received", projectId: mr.projectId }, actor.id);
+    await audit(t, actor, { action: "materialRequest.received", entityType: "MaterialRequest", entityId: id, projectId: mr.projectId ?? undefined, summary: `${mr.number}: received by ${actor.name}${slips.length ? ` (${slips.length} packing slip photo${slips.length > 1 ? "s" : ""})` : ", no packing slip"}${receivedNote ? `: ${receivedNote}` : ""}` });
+    if (receivedNote) await notifyRoles(t, MATERIAL_OFFICE_ROLES, { type: "material.received", title: `Material received with a note: ${label(mr)}`, body: `${actor.name}: ${receivedNote.slice(0, 160)}`, link: "/materials?tab=received", projectId: mr.projectId ?? undefined }, actor.id);
   });
 }
 
@@ -121,8 +178,8 @@ export async function cancelRequest(actor: Actor, id: string) {
   assert(!["RECEIVED", "CANCELLED"].includes(mr.status), "Can't cancel this one.");
   await tx(async (t) => {
     await t.materialRequest.update({ where: { id }, data: { status: "CANCELLED" } });
-    await audit(t, actor, { action: "materialRequest.cancel", entityType: "MaterialRequest", entityId: id, projectId: mr.projectId, summary: `${mr.number}: cancelled by ${actor.name}` });
-    if (office && mr.requestedById !== actor.id) await notifyUsers(t, [mr.requestedById], { type: "material.status", title: `Material request cancelled: ${mr.project.name}`, link: "/field/materials", projectId: mr.projectId }, actor.id);
+    await audit(t, actor, { action: "materialRequest.cancel", entityType: "MaterialRequest", entityId: id, projectId: mr.projectId ?? undefined, summary: `${mr.number}: cancelled by ${actor.name}` });
+    if (office && mr.requestedById !== actor.id) await notifyUsers(t, [mr.requestedById], { type: "material.status", title: `Material request cancelled: ${label(mr)}`, link: "/field/materials", projectId: mr.projectId ?? undefined }, actor.id);
   });
 }
 
@@ -150,43 +207,39 @@ export async function sentUsageToday(userId: string, projectId: string) {
 
 // ─────────────── Read models ───────────────
 
-const withDocs = async <T extends { id: string }>(rows: T[]) => {
-  const docs = rows.length ? await prisma.document.findMany({ where: { entityType: "MaterialRequest", entityId: { in: rows.map((r) => r.id) } }, include: { versions: { orderBy: { revision: "desc" }, take: 1 } }, orderBy: { createdAt: "asc" } }) : [];
-  return rows.map((r) => {
-    const mine = docs.filter((d) => d.entityId === r.id && d.versions[0]);
-    return { ...r, photos: mine.filter((d) => d.category !== "Packing slip").map((d) => d.versions[0].id), slips: mine.filter((d) => d.category === "Packing slip").map((d) => d.versions[0].id) };
-  });
-};
+const fileUrl = (id: string) => `/api/material-files/${id}`;
+const withFiles = <T extends { files: { id: string; kind: string }[] }>(rows: T[]) =>
+  rows.map((r) => ({ ...r, photos: r.files.filter((f) => f.kind !== "SLIP").map((f) => fileUrl(f.id)), slips: r.files.filter((f) => f.kind === "SLIP").map((f) => fileUrl(f.id)) }));
 
 export async function myRequests(actor: Actor, projectId?: string) {
   const rows = await prisma.materialRequest.findMany({
     where: { requestedById: actor.id, ...(projectId ? { projectId } : {}), OR: [{ status: { notIn: ["RECEIVED", "CANCELLED"] } }, { createdAt: { gte: addDays(today(), -30) } }] },
-    include: { lines: true, project: { select: { id: true, name: true, location: true } } },
+    include: { lines: true, files: { select: { id: true, kind: true } }, project: { select: { id: true, name: true, location: true } } },
     orderBy: { createdAt: "desc" },
     take: 60,
   });
-  return withDocs(rows);
+  return withFiles(rows);
 }
 
 export const OFFICE_TABS = ["pending", "processed", "delivered", "received", "used"] as const;
 export type OfficeTab = (typeof OFFICE_TABS)[number];
 const TAB_STATUS: Record<Exclude<OfficeTab, "used">, string[]> = { pending: ["REQUESTED"], processed: ["ORDERED", "PROCESSED"], delivered: ["DELIVERED"], received: ["RECEIVED"] };
 
-export async function officeRequests(actor: Actor, tab: Exclude<OfficeTab, "used">, opts: { from?: Date; to?: Date; projectId?: string } = {}) {
+export async function officeRequests(actor: Actor, tab: Exclude<OfficeTab, "used">, opts: { from?: Date; to?: Date; projectId?: string; untagged?: boolean } = {}) {
   requireOffice(actor);
   const rows = await prisma.materialRequest.findMany({
     where: {
       status: { in: TAB_STATUS[tab] as never },
-      ...(opts.projectId ? { projectId: opts.projectId } : {}),
+      ...(opts.projectId ? { projectId: opts.projectId } : opts.untagged ? { projectId: null } : {}),
       ...(tab === "received" ? { receivedAt: { gte: opts.from ?? addDays(today(), -30), ...(opts.to ? { lt: addDays(opts.to, 1) } : {}) } } : {}),
     },
-    include: { lines: true, project: { select: { id: true, name: true, number: true, location: true, siteContactName: true, client: { select: { name: true } } } } },
+    include: { lines: true, files: { select: { id: true, kind: true } }, project: { select: { id: true, name: true, number: true, location: true, siteContactName: true, client: { select: { name: true } } } } },
     orderBy: tab === "pending" ? [{ neededBy: "asc" }, { createdAt: "asc" }] : [{ createdAt: "desc" }],
     take: 300,
   });
   const ids = [...new Set(rows.flatMap((r) => [r.requestedById, r.processedById, r.deliveredById, r.receivedById].filter(Boolean) as string[]))];
   const users = new Map((await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]));
-  return (await withDocs(rows)).map((r) => ({ ...r, requestedBy: users.get(r.requestedById) ?? "?", who: (id: string | null) => (id ? users.get(id) ?? "?" : null) }));
+  return withFiles(rows).map((r) => ({ ...r, requestedBy: users.get(r.requestedById) ?? "?", who: (id: string | null) => (id ? users.get(id) ?? "?" : null) }));
 }
 
 export async function officeCounts(actor: Actor) {

@@ -85,7 +85,7 @@ export default async function BillingSheetPage({ params }: { params: Promise<{ p
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          <Card title="Visits (as the guys wrote them)" bodyClass="p-0">
+          <Card title="Visits (as the electricians wrote them)" bodyClass="p-0">
             {s.visits.length === 0 ? <p className="p-4 text-sm text-slate-500">No work orders.</p> : (
               <ul className="divide-y divide-slate-100">{s.visits.map((v) => (
                 <li key={v.id} className="px-4 py-3 text-sm">

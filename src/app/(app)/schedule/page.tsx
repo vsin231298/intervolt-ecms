@@ -55,7 +55,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Employee Schedule" subtitle="Plan as a draft, then publish. The guys only see published shifts." actions={canEdit ? (
+      <PageHeader title="Employee Schedule" subtitle="Plan as a draft, then publish. Electricians only see published shifts." actions={canEdit ? (
         <div className="flex gap-2">
           <Drawer label="Add time off" className="btn btn-secondary">
             <ActionForm action={addTimeOffAction} className="space-y-3">
@@ -109,7 +109,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       {view !== "timeoff" ? (
         drafts ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
-            <div className="text-sm text-amber-900"><b>Draft</b> · {fmtDate(start)} – {fmtDate(weekEnd)}: {drafts} shift{drafts === 1 ? "" : "s"} not published. The guys can&apos;t see {drafts === 1 ? "it" : "them"} yet.</div>
+            <div className="text-sm text-amber-900"><b>Draft</b> · {fmtDate(start)} – {fmtDate(weekEnd)}: {drafts} shift{drafts === 1 ? "" : "s"} not published. Electricians can&apos;t see {drafts === 1 ? "it" : "them"} yet.</div>
             {canEdit ? <ActionForm action={publishWeekAction} showSuccess><input type="hidden" name="from" value={isoDate(start)} /><input type="hidden" name="to" value={isoDate(weekEnd)} /><Submit className="btn bg-orange-600 text-white hover:bg-orange-700">Publish week</Submit></ActionForm> : null}
           </div>
         ) : <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{fmtDate(start)} – {fmtDate(weekEnd)}: everything is published.</div>

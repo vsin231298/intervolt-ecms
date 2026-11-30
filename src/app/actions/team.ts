@@ -47,7 +47,7 @@ export async function publishWeekAction(_p: ActionState, fd: FormData) {
     const to = parseDate(str(d.to));
     if (!from || !to) throw new UserError("Pick the week.");
     const n = await labour.publishSchedule(actor, from, to);
-    return n ? `Published ${n} shift${n === 1 ? "" : "s"}. The guys have been told.` : "Nothing new to publish.";
+    return n ? `Published ${n} shift${n === 1 ? "" : "s"}. Electricians have been notified.` : "Nothing new to publish.";
   });
 }
 

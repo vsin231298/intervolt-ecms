@@ -1436,15 +1436,20 @@ model CalendarEventAttendee {
 
 model MaterialRequest {
   id            String                @id @default(cuid())
-  projectId     String
-  project       Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Set when requested from inside a job, or when office tags it to a job (WO #).
+  projectId     String?
+  project       Project?              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Job name as the electrician typed it.
+  jobName       String?
+  /// REQUEST (office sends it) | PICKUP (electrician took it from the office/shop; logged as received)
+  source        String                @default("REQUEST")
   number        String
   requestedById String
   neededBy      DateTime?             @db.Date
   status        MaterialRequestStatus @default(REQUESTED)
   notes         String?
   createdAt     DateTime              @default(now())
-  /// Office note the guy sees, e.g. "pick up at Nedco after 2"
+  /// Office note the electrician sees, e.g. "pick up at Nedco after 2"
   officeNote    String?
   processedAt   DateTime?
   processedById String?
@@ -1456,8 +1461,25 @@ model MaterialRequest {
 
   lines          MaterialRequestLine[]
   purchaseOrders PurchaseOrder[]
+  files          MaterialRequestFile[]
 
   @@unique([projectId, number])
+}
+
+/// Photos sent with a request, and packing slips taken on receipt.
+model MaterialRequestFile {
+  id                String          @id @default(cuid())
+  materialRequestId String
+  materialRequest   MaterialRequest @relation(fields: [materialRequestId], references: [id], onDelete: Cascade)
+  kind              String          @default("PHOTO") // PHOTO | SLIP
+  fileName          String
+  mimeType          String
+  size              Int
+  storageKey        String
+  createdById       String
+  createdAt         DateTime        @default(now())
+
+  @@index([materialRequestId])
 }
 
 model MaterialRequestLine {

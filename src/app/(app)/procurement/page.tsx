@@ -80,10 +80,10 @@ export default async function ProcurementPage({ searchParams }: { searchParams: 
                 {mrs.map((m) => (
                   <tr key={m.id}>
                     <td className="font-mono text-xs">{m.number}</td>
-                    <td className="text-xs">{m.project.number}<div className="text-slate-500">{m.project.name}</div></td>
+                    <td className="text-xs">{m.project ? <>{m.project.number}<div className="text-slate-500">{m.project.name}</div></> : <span className="text-slate-500">{m.jobName} (not tagged)</span>}</td>
                     <td className={clsx(m.neededBy && m.neededBy < t0 && "font-semibold text-red-600")}>{fmtDate(m.neededBy)}</td>
                     <td className="text-xs">{m.lines.map((l) => `${qty(l.quantity)} ${l.unit} ${l.description}`).join("; ")}</td>
-                    <td>{can(user.role, "procurement.edit") ? <Link className="btn btn-primary btn-sm" href={`/jobs/${m.projectId}/procurement?mr=${m.id}#new-po`}>Create PO</Link> : null}</td>
+                    <td>{can(user.role, "procurement.edit") && m.projectId ? <Link className="btn btn-primary btn-sm" href={`/jobs/${m.projectId}/procurement?mr=${m.id}#new-po`}>Create PO</Link> : null}</td>
                   </tr>
                 ))}
               </tbody>

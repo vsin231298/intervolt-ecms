@@ -9,7 +9,7 @@ export function WorkerForm({ worker, users }: { worker?: W; users: { value: stri
     <ActionForm action={saveWorkerAction} className="grid gap-3 sm:grid-cols-2" resetOnSuccess={!worker}>
       {worker ? <input type="hidden" name="workerId" value={worker.id} /> : null}
       <Field label="Name *"><input name="name" required defaultValue={worker?.name} className="input" /></Field>
-      <Field label="Trade / position *"><input name="trade" required defaultValue={worker?.trade} list="trades" className="input" /><datalist id="trades"><option value="Journeyperson 309A" /><option value="Apprentice" /><option value="Lead Hand" /><option value="Foreman" /><option value="Service Technician" /></datalist></Field>
+      <Field label="Trade / position *"><input name="trade" required defaultValue={worker?.trade} list="trades" className="input" /><datalist id="trades"><option value="Journeyperson 309A" /><option value="Apprentice" /><option value="Lead Hand" /><option value="Foreman" /><option value="Service Technician" /><option value="Office Manager" /></datalist></Field>
       <Field label="Licence / C of Q #"><input name="licenceNo" defaultValue={worker?.licenceNo ?? ""} className="input" /></Field>
       <Field label="Phone"><input name="phone" defaultValue={worker?.phone ?? ""} className="input" /></Field>
       <Field label="Field app login" className="sm:col-span-2" hint="Link a user account (role Electrician or Site Supervisor) so this person can clock in from the field app."><select name="userId" defaultValue={worker?.userId ?? ""} className="input"><Options items={users} empty="None" /></select></Field>

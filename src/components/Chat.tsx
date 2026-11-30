@@ -37,6 +37,8 @@ export function ChatBox({ action, conversationId }: { action: Action; conversati
   const [files, setFiles] = useState<File[]>([]);
   const [menu, setMenu] = useState(false);
   const [warn, setWarn] = useState<string | null>(null);
+  /** Shown right away while the message is on its way (the real one replaces it). */
+  const [sending, setSending] = useState<{ text: string; files: number } | null>(null);
   const sync = (list: File[]) => {
     setFiles(list);
     if (hidden.current) { const dt = new DataTransfer(); list.forEach((f) => dt.items.add(f)); hidden.current.files = dt.files; }
@@ -50,12 +52,30 @@ export function ChatBox({ action, conversationId }: { action: Action; conversati
     setMenu(false);
   };
   useEffect(() => {
+    setSending(null);
     if (state.ok) { ref.current?.reset(); sync([]); setWarn(null); document.getElementById("end")?.scrollIntoView({ block: "end" }); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
   const pick = "flex flex-col items-center gap-1 rounded-lg bg-white px-2 py-3 text-xs font-medium text-slate-700 shadow-sm ring-1 ring-slate-200 active:bg-slate-100";
   return (
-    <form ref={ref} action={formAction} className="sticky bottom-0 relative space-y-2 bg-slate-50 py-2">
+    <form ref={ref} action={formAction} className="sticky bottom-0 relative space-y-2 bg-slate-50 py-2"
+      onSubmit={(e) => {
+        const ta = e.currentTarget.elements.namedItem("body") as HTMLTextAreaElement | null;
+        const text = ta?.value.trim() ?? "";
+        if (!text && !files.length) return;
+        setSending({ text, files: files.length });
+        // clear the box right away; the form data is already taken
+        setTimeout(() => { if (ta) ta.value = ""; }, 0);
+      }}>
+      {sending ? (
+        <div className="flex justify-end">
+          <div className="max-w-[80%] rounded-2xl bg-brand-600/80 px-3 py-2 text-sm text-white">
+            {sending.files ? <div className="text-xs opacity-80">📎 {sending.files} file{sending.files > 1 ? "s" : ""}</div> : null}
+            {sending.text ? <div className="whitespace-pre-line break-words">{sending.text}</div> : null}
+            <div className="mt-0.5 text-right text-[11px] text-white/70">Sending…</div>
+          </div>
+        </div>
+      ) : null}
       <input type="hidden" name="conversationId" value={conversationId} />
       <input ref={hidden} type="file" name="files" multiple hidden />
       {files.length ? (

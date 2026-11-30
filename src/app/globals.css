@@ -85,3 +85,6 @@ details > summary::-webkit-details-marker {
     background: white;
   }
 }
+
+/* top loading bar (app/(app)/loading.tsx) */
+@keyframes loadbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }

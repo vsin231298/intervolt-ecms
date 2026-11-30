@@ -30,6 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const office = !isFieldOnly(r);
   add(office, { href: "/dashboard", label: "Dashboard", icon: "LayoutDashboard" });
   add(can(r, "jobs.view"), { href: "/leads", label: "Leads & Tenders", icon: "Target", section: "Work" });
+  add(can(r, "jobs.view"), { href: "/tracker", label: "Job Tracker", icon: "SearchCheck", section: "Work" });
   add(can(r, "jobs.view"), { href: "/jobs", label: "Jobs", icon: "Briefcase", section: "Work" });
   add(can(r, "jobs.view"), { href: "/claims", label: "Claims & Submittals", icon: "FileStack", section: "Work" });
   add(can(r, "jobs.view") || can(r, "procurement.edit"), { href: "/procurement", label: "Procurement", icon: "ShoppingCart", section: "Work" });

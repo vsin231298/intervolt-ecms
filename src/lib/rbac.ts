@@ -85,7 +85,7 @@ const MATRIX: Record<Role, Set<Permission>> = {
   // Office admin: sees the office side, invoices Ready-to-bill work in QuickBooks and marks them billed.
   OFFICE_ADMIN: new Set<Permission>([
     "jobs.view", "financials.view", "billing.edit", "documents.view", "documents.upload", "company.documents",
-    "directory.edit", "calendar.edit", "reports.view", "time.view",
+    "directory.edit", "calendar.edit", "reports.view", "time.view", "field.use",
   ]),
   SITE_SUPERVISOR: new Set<Permission>([
     "jobs.view", "labour.schedule", "time.submit", "dailyreport.submit", "rfi.create", "procurement.receive",

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { MapPin, Navigation, Phone, FileText } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { fmtDateTime, isoDate, today } from "@/lib/dates";
+import { addDays, fmtDate, fmtDateTime, isoDate, today } from "@/lib/dates";
 import { qty } from "@/lib/money";
 import { Badge, Card, Field, Notice, Options } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/ActionForm";
@@ -11,7 +11,10 @@ import { ClockForm, SignaturePad } from "@/components/FieldClient";
 import { JOB_STATUSES, fieldViewAccess, firstClockInToday, needsWorkOrder, workerForUser } from "@/services/labour";
 import { WorkOrderForm } from "@/components/WorkOrderForm";
 import { clockInAction, clockOutAction, fieldUpdateAction, photosAction, takeOverLeadAction } from "@/app/actions/labour";
-import { usageAction } from "@/app/actions/procurement";
+import { dailyUsageAction, requestMaterialAction } from "@/app/actions/materials";
+import { ItemRows, NeededBy } from "@/components/ItemRows";
+import { MaterialStatus } from "@/components/MaterialStatus";
+import { itemSuggestions, myRequests, sentUsageToday } from "@/services/materials";
 import { getSetting } from "@/lib/settings";
 
 export default async function FieldJob({ params }: { params: Promise<{ projectId: string }> }) {
@@ -58,6 +61,7 @@ export default async function FieldJob({ params }: { params: Promise<{ projectId
     prisma.deficiency.findMany({ where: { projectId, status: { not: "COMPLETED" } }, orderBy: { dueDate: "asc" } }),
   ]);
   const here = open?.projectId === projectId;
+  const [suggestions, myReqs, usedToday] = await Promise.all([itemSuggestions(projectId), myRequests(user, projectId), sentUsageToday(user.id, projectId)]);
   const firstToday = worker && !open ? await firstClockInToday(worker.id) : false;
   const mapUrl = p.location ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(p.location)}` : null;
   // Prefer the approved revision; otherwise the latest.
@@ -104,7 +108,7 @@ export default async function FieldJob({ params }: { params: Promise<{ projectId
               ) : null}
             </>
           )
-          : here ? <><div className="mb-2 text-sm">Clocked in since {fmtDateTime(open!.clockInAt)}</div><ClockForm action={clockOutAction} label="Clock out" tone="out" /></>
+          : here ? <><div className="mb-2 text-sm">Clocked in since {fmtDateTime(open!.clockInAt)}</div>{!usedToday ? <a href="#material-used" className="mb-2 block rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">Before you go: send <b>Material used today</b> ↓</a> : null}<ClockForm action={clockOutAction} label="Clock out" tone="out" /></>
           : open ? <Notice tone="amber">Clock out of {open.project.name} first. <Link className="link" href={`/field/${open.projectId}`}>Go there</Link></Notice>
           : !access.today && access.next ? <div><div className="mb-2 text-sm text-slate-500">Scheduled {access.next.toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })}</div><div className="btn w-full cursor-default bg-slate-200 py-4 text-lg text-slate-500">Clock in opens {access.next.toLocaleDateString("en-CA", { weekday: "short", timeZone: "UTC" })}</div></div>
           : <ClockForm action={clockInAction} projectId={p.id} label="Clock in" tone="in" officeFirst={firstToday} />}
@@ -145,18 +149,38 @@ export default async function FieldJob({ params }: { params: Promise<{ projectId
         </ActionForm>
       </Card>
 
-      <Card title="Log material used">
-        <ActionForm action={usageAction} className="space-y-2">
+      <Card title="Request material" id="request-material" className="scroll-mt-20">
+        <ActionForm action={requestMaterialAction} className="space-y-3">
           <input type="hidden" name="projectId" value={p.id} />
-          <select name="materialItemId" className="input" aria-label="Material"><Options items={materials.map((m) => ({ value: m.id, label: `${m.description} (${m.unit})` }))} empty="Other (type below)" /></select>
-          <input name="description" placeholder="Description, if not in the list" className="input" />
-          <div className="grid grid-cols-3 gap-2">
-            <input name="quantity" required inputMode="decimal" placeholder="Qty" className="input" aria-label="Quantity" />
-            <input name="unit" placeholder="Unit" className="input" aria-label="Unit" />
-            <input type="date" name="usedOn" required defaultValue={isoDate(today())} className="input" aria-label="Date" />
+          <ItemRows listId="req-items" suggestions={suggestions} />
+          <div><div className="label mb-1">Needed by</div><NeededBy todayIso={isoDate(today())} tomorrowIso={isoDate(addDays(today(), 1))} /></div>
+          <input name="notes" placeholder="Note (optional), e.g. need it before 9" className="input" />
+          <label className="block text-sm"><span className="text-slate-600">Photo (optional)</span><input type="file" name="photos" accept="image/*" multiple className="mt-1 block w-full text-sm" /></label>
+          <Submit className="btn btn-primary w-full">Send request</Submit>
+        </ActionForm>
+        {myReqs.length ? (
+          <ul className="mt-3 space-y-1 border-t border-slate-100 pt-2 text-sm">
+            {myReqs.slice(0, 4).map((r) => (
+              <li key={r.id} className="flex items-center justify-between gap-2">
+                <span className="truncate text-slate-600">{r.lines.length} item{r.lines.length === 1 ? "" : "s"} · {fmtDate(r.createdAt)}</span>
+                <MaterialStatus status={r.status} />
+              </li>
+            ))}
+            <li><Link href="/field/materials" className="link text-xs">All my requests</Link></li>
+          </ul>
+        ) : null}
+      </Card>
+
+      <Card title="Material used today" id="material-used" className="scroll-mt-20">
+        {usedToday ? <p className="mb-2 text-xs text-emerald-700">Sent for today. You can send more if you used more.</p> : null}
+        <ActionForm action={dailyUsageAction} className="space-y-3">
+          <input type="hidden" name="projectId" value={p.id} />
+          <ItemRows listId="used-items" suggestions={suggestions} />
+          <div className="grid grid-cols-2 gap-2">
+            <input type="date" name="usedOn" required defaultValue={isoDate(today())} max={isoDate(today())} className="input" aria-label="Date" />
+            <input name="note" placeholder="Note (optional)" className="input" />
           </div>
-          <input name="note" placeholder="Note (optional)" className="input" />
-          <Submit className="btn btn-primary w-full">Log material</Submit>
+          <Submit className="btn btn-primary w-full">Send</Submit>
         </ActionForm>
       </Card>
 

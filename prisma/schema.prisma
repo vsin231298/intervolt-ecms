@@ -193,8 +193,11 @@ enum MaterialStatus {
 }
 
 enum MaterialRequestStatus {
-  REQUESTED
+  REQUESTED // field: Pending
   ORDERED
+  PROCESSED // office is on it
+  DELIVERED // on site / ready for pickup
+  RECEIVED // guy confirmed (packing slip photo)
   CANCELLED
 }
 
@@ -1441,6 +1444,15 @@ model MaterialRequest {
   status        MaterialRequestStatus @default(REQUESTED)
   notes         String?
   createdAt     DateTime              @default(now())
+  /// Office note the guy sees, e.g. "pick up at Nedco after 2"
+  officeNote    String?
+  processedAt   DateTime?
+  processedById String?
+  deliveredAt   DateTime?
+  deliveredById String?
+  receivedAt    DateTime?
+  receivedById  String?
+  receivedNote  String?
 
   lines          MaterialRequestLine[]
   purchaseOrders PurchaseOrder[]

@@ -4,6 +4,7 @@ import { Bell, Search, LogOut, KeyRound } from "lucide-react";
 import { currentUser } from "@/lib/auth";
 import { can, isFieldOnly, ROLE_LABELS } from "@/lib/rbac";
 import { unreadAnnouncements, unreadConversations } from "@/services/team";
+import { isMaterialOffice } from "@/services/materials";
 import { prisma } from "@/lib/db";
 import { Sidebar, type NavItem } from "@/components/Sidebar";
 import { logoutAction } from "@/app/actions/auth";
@@ -21,6 +22,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ]);
   const woReview = !isFieldOnly(r) && can(r, "jobs.view") ? await prisma.workOrderSignoff.count({ where: { reviewedAt: null } }) : 0;
   const readyToBill = can(r, "billing.edit") ? await prisma.billingSheet.count({ where: { status: "READY" } }) : 0;
+  const matOffice = isMaterialOffice(user);
+  const matPending = matOffice ? await prisma.materialRequest.count({ where: { status: "REQUESTED" } }) : 0;
+  const matDelivered = can(r, "field.use") ? await prisma.materialRequest.count({ where: { requestedById: user.id, status: "DELIVERED" } }) : 0;
   const items: NavItem[] = [];
   const add = (cond: boolean, it: NavItem) => cond && items.push(it);
   const office = !isFieldOnly(r);
@@ -35,11 +39,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   add(can(r, "workers.edit") || can(r, "jobs.view"), { href: "/people", label: "Employees", icon: "HardHat", section: "People & Time" });
   // Office: what the guys sent in.
   add(office && can(r, "jobs.view"), { href: "/work-orders", label: "Work Orders", icon: "ClipboardList", section: "People & Time", badge: woReview || undefined });
+  add(office && matOffice, { href: "/materials", label: "Material", icon: "Package", section: "People & Time", badge: matPending || undefined });
   add(office && (can(r, "project.manage") || can(r, "billing.edit")), { href: "/billing", label: "Billing", icon: "Receipt", section: "People & Time", badge: readyToBill || undefined });
   add(office && can(r, "labour.schedule"), { href: "/schedule?view=timeoff", label: "Time Off Requests", icon: "CalendarX", section: "People & Time", badge: pendingOff || undefined });
   // Field: only for people who clock in (field staff, or office staff linked to an employee).
   const clocksIn = can(r, "field.use") && (!office || linkedWorker > 0);
   add(clocksIn, { href: "/field", label: "Field App", icon: "Smartphone", section: "People & Time" });
+  add(clocksIn, { href: "/field/materials", label: office ? "My Material Requests" : "Material", icon: "Package", section: "People & Time", badge: matDelivered || undefined });
   add(clocksIn, { href: "/my-work-orders", label: "My Work Orders", icon: "ClipboardList", section: "People & Time" });
   add(clocksIn, { href: "/time-off", label: office ? "My Time Off" : "Time Off", icon: "CalendarX", section: "People & Time" });
   add(true, { href: "/announcements", label: "Announcements", icon: "Megaphone", section: "People & Time", badge: annUnread || undefined });

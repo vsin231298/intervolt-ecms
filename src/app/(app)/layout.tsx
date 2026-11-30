@@ -1,3 +1,4 @@
+import { Heartbeat } from "@/components/Heartbeat";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Bell, Search, LogOut, KeyRound } from "lucide-react";
@@ -62,6 +63,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="min-h-screen">
       <Sidebar items={items} />
+      <Heartbeat />
       <div className="lg:pl-60">
         <header className="no-print sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 pl-14 backdrop-blur lg:pl-6">
           {office ? (

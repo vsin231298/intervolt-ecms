@@ -63,6 +63,10 @@ export const currentUser = cache(async (): Promise<Actor | null> => {
   const session = await prisma.session.findUnique({ where: { id: hashToken(token) }, include: { user: true } });
   if (!session || session.expiresAt < new Date() || !session.user.active) return null;
   const u = session.user;
+  // "Online" in Messages: note activity at most once a minute.
+  if (!u.lastSeenAt || Date.now() - u.lastSeenAt.getTime() > 60_000) {
+    await prisma.user.update({ where: { id: u.id }, data: { lastSeenAt: new Date() } }).catch(() => undefined);
+  }
   return { id: u.id, name: u.name, email: u.email, role: u.role };
 });
 

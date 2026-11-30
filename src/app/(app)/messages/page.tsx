@@ -20,10 +20,13 @@ export default async function MessagesPage() {
         <ul className="card divide-y divide-slate-100">{list.map((c) => (
           <li key={c.id}>
             <Link href={`/messages/${c.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-200 text-sm font-bold text-slate-600">{c.group ? "👥" : c.name.split(" ").map((p) => p[0]).slice(0, 2).join("")}</span>
+              <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-200 text-sm font-bold text-slate-600">
+                {c.group ? "👥" : c.name.split(" ").map((p) => p[0]).slice(0, 2).join("")}
+                {c.online ? <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-emerald-500 ring-2 ring-white" aria-label="Online" /> : null}
+              </span>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2"><span className={c.unread ? "font-bold" : "font-semibold"}>{c.name}</span>{c.last ? <span className="shrink-0 text-xs text-slate-400">{fmtDateTime(c.last.at)}</span> : null}</div>
-                <div className={`truncate text-sm ${c.unread ? "text-slate-900" : "text-slate-500"}`}>{c.last ? `${c.last.mine ? "You: " : ""}${c.last.text}` : "No messages yet"}</div>
+                <div className={`truncate text-sm ${c.unread ? "text-slate-900" : "text-slate-500"}`}>{c.lastStatus ? <span className={c.lastStatus === "Seen" ? "text-sky-600" : "text-slate-400"}>{c.lastStatus === "Seen" ? "✓✓ " : "✓ "}</span> : null}{c.last ? `${c.last.mine ? "You: " : ""}${c.last.text}` : "No messages yet"}</div>
               </div>
               {c.unread ? <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-orange-500" aria-label="Unread" /> : null}
             </Link>

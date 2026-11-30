@@ -234,11 +234,16 @@ export async function myConversations(actor: Actor) {
     orderBy: { lastMessageAt: "desc" },
     take: 100,
   });
-  const names = await userNames(convs.flatMap((c) => c.members.map((m) => m.userId)));
+  const ids = convs.flatMap((c) => c.members.map((m) => m.userId));
+  const [names, seen] = await Promise.all([userNames(ids), userSeen(ids)]);
   return convs.map((c) => {
     const me = c.members.find((m) => m.userId === actor.id)!;
     const last = c.messages[0];
+    const others = c.members.filter((m) => m.userId !== actor.id);
+    const seenByAll = !!last && others.length > 0 && others.every((m) => m.lastReadAt && m.lastReadAt >= last.createdAt);
     return {
+      online: others.some((m) => presence(seen.get(m.userId)).online),
+      lastStatus: last && last.authorId === actor.id ? (seenByAll ? "Seen" : "Sent") : null,
       id: c.id,
       name: c.title ?? c.members.filter((m) => m.userId !== actor.id).map((m) => names.get(m.userId) ?? "Removed user").join(", "),
       group: !!c.title,
@@ -255,8 +260,12 @@ export async function openConversation(actor: Actor, id: string) {
   const now = new Date();
   await prisma.conversationMember.update({ where: { conversationId_userId: { conversationId: id, userId: actor.id } }, data: { lastReadAt: now } });
   await prisma.notification.updateMany({ where: { userId: actor.id, dedupeKey: `msg:${id}:${actor.id}`, readAt: null }, data: { readAt: now } });
-  const names = await userNames(c.members.map((m) => m.userId));
-  return { ...c, names, title: c.title ?? c.members.filter((m) => m.userId !== actor.id).map((m) => names.get(m.userId) ?? "Removed user").join(", ") };
+  const [names, seen] = await Promise.all([userNames(c.members.map((m) => m.userId)), userSeen(c.members.map((m) => m.userId))]);
+  const others = c.members.filter((m) => m.userId !== actor.id);
+  /** For my message: who has read it (opened the chat after it was sent). */
+  const readers = (m: { createdAt: Date }) => others.filter((o) => o.lastReadAt && o.lastReadAt >= m.createdAt).map((o) => o.userId);
+  const status = others.length === 1 ? presence(seen.get(others[0].userId)) : { online: others.some((o) => presence(seen.get(o.userId)).online), label: `${others.filter((o) => presence(seen.get(o.userId)).online).length} of ${others.length} online` };
+  return { ...c, names, readers, others: others.length, status, title: c.title ?? c.members.filter((m) => m.userId !== actor.id).map((m) => names.get(m.userId) ?? "Removed user").join(", ") };
 }
 
 export async function unreadConversations(userId: string) {
@@ -269,6 +278,24 @@ export async function messageDirectory(actor: Actor) {
   const t0 = today();
   const users = await prisma.user.findMany({ where: { active: true, id: { not: actor.id } }, select: { id: true, name: true, role: true, worker: { select: { trade: true, assignments: { where: { date: { gte: t0, lte: addDays(t0, 6) }, publishedAt: { not: null } }, select: { project: { select: { location: true, name: true } } } } } } }, orderBy: { name: "asc" } });
   return users.map((u) => ({ id: u.id, name: u.name, role: u.role, trade: u.worker?.trade ?? null, sites: [...new Set(u.worker?.assignments.map((a) => a.project.location ?? a.project.name) ?? [])].join(", ") }));
+}
+
+/** Online = app open in the last 2 minutes. */
+export const ONLINE_MS = 2 * 60_000;
+export function presence(lastSeenAt: Date | null | undefined, now = Date.now()) {
+  if (!lastSeenAt) return { online: false, label: "Not seen yet" };
+  const ago = now - lastSeenAt.getTime();
+  if (ago < ONLINE_MS) return { online: true, label: "Online" };
+  const min = Math.round(ago / 60_000);
+  if (min < 60) return { online: false, label: `Last seen ${min} min ago` };
+  const h = Math.round(min / 60);
+  if (h < 24) return { online: false, label: `Last seen ${h} h ago` };
+  return { online: false, label: `Last seen ${lastSeenAt.toLocaleDateString("en-CA", { timeZone: process.env.APP_TIMEZONE || "America/Toronto", month: "short", day: "numeric" })}` };
+}
+
+async function userSeen(ids: string[]) {
+  const us = await prisma.user.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true, lastSeenAt: true } });
+  return new Map(us.map((u) => [u.id, u.lastSeenAt]));
 }
 
 async function userNames(ids: string[]) {

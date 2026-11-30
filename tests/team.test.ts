@@ -207,3 +207,14 @@ describe("messages: photos and documents", () => {
     expect((await team.myConversations(andy)).find((x) => x.id === c.id)!.last!.text).toBe("📷 Photo");
   });
 });
+
+describe("online / seen", () => {
+  it("presence labels", async () => {
+    const { presence } = await import("@/services/team");
+    const now = Date.now();
+    expect(presence(new Date(now - 30_000), now)).toEqual({ online: true, label: "Online" });
+    expect(presence(new Date(now - 10 * 60_000), now).label).toBe("Last seen 10 min ago");
+    expect(presence(new Date(now - 3 * 3600_000), now).label).toBe("Last seen 3 h ago");
+    expect(presence(null, now).online).toBe(false);
+  });
+});

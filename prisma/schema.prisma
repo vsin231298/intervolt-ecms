@@ -230,6 +230,8 @@ model User {
   active       Boolean   @default(true)
   phone        String?
   lastLoginAt  DateTime?
+  /// Last time the app was open (for "Online" / "Last seen" in Messages)
+  lastSeenAt   DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 

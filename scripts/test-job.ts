@@ -2,6 +2,7 @@
  * ONE test job to try the material flow and the Job Tracker on the live system. Safe to remove.
  *   docker compose exec app npx tsx scripts/test-job.ts          add it
  *   docker compose exec app npx tsx scripts/test-job.ts remove   delete it again
+ *   docker compose exec app npx tsx scripts/test-job.ts passwords   new passwords for the test logins
  * Everything it makes is named "TEST", so nobody mistakes it for a real job.
  * It also makes a TEST electrician login (printed below) scheduled on the job, to try the field app.
  */
@@ -130,9 +131,22 @@ async function add() {
   Office login (full office access):  ${OFFICE_EMAIL}   password: ${OFFICE_PASSWORD}
   Electrician login (field app):      ${TEST_EMAIL}   password: ${TEST_PASSWORD}
   Passwords are new each time. Keep them private; the logins are switched off when you remove.
+  Lost the passwords? docker compose exec app npx tsx scripts/test-job.ts passwords
   Remove everything later: docker compose exec app npx tsx scripts/test-job.ts remove`);
 }
 
-(process.argv[2] === "remove" ? remove() : add())
+/** New passwords for the two test logins (and clear failed tries), without touching the test data. */
+async function passwords() {
+  for (const [email, pwd] of [[OFFICE_EMAIL, OFFICE_PASSWORD], [TEST_EMAIL, TEST_PASSWORD]] as const) {
+    const u = await prisma.user.findUnique({ where: { email } });
+    if (!u) { console.log(`${email} doesn't exist yet. Run the add command first.`); continue; }
+    await prisma.user.update({ where: { id: u.id }, data: { active: true, passwordHash: await bcrypt.hash(pwd, 10) } });
+    await prisma.loginAttempt.deleteMany({ where: { email, success: false } }).catch(() => undefined);
+    console.log(`  ${email}   password: ${pwd}`);
+  }
+}
+
+const mode = process.argv[2];
+(mode === "remove" ? remove() : mode === "passwords" ? passwords() : add())
   .catch((e) => { console.error(e.message ?? e); process.exitCode = 1; })
   .finally(() => prisma.$disconnect());

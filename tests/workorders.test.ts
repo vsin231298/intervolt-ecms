@@ -72,7 +72,7 @@ describe("office review of work orders", () => {
     // Andy's own list now shows it under the real job
     expect((await labour.myWorkOrders(andy))[0].project.id).toBe(A.id);
 
-    // Billing: PM finalizes (prefilled from the visits) → Ready to bill → office admin marks billed
+    // Billing: PM finalizes (prefilled from the visits) → Ready to bill → office manager marks billed
     expect((await wo.openJobs()).map((j) => j.id)).toContain(A.id);
     let board = await bs.billingBoard(pm);
     expect(board.rows.find((r) => r.id === A.id)?.tab).toBe("finalize"); // last visit Complete

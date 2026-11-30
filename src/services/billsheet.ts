@@ -1,6 +1,6 @@
 /**
  * Billing sheet: the PM's billing copy of a service call / small job (the guys' work orders stay as written).
- * DRAFT → READY (to bill) → BILLED by the office admin after invoicing in QuickBooks.
+ * DRAFT → READY (to bill) → BILLED by the office manager after invoicing in QuickBooks.
  * The PM can reopen READY (not BILLED). CANCELLED = no bill.
  */
 import { z } from "zod";
@@ -144,7 +144,7 @@ export async function cancelJobBilling(actor: Actor, projectId: string, reason?:
   });
 }
 
-/** Office admin / admin: invoiced in QuickBooks → Billed. Takes the job off the "Existing job" list. */
+/** Office manager / admin: invoiced in QuickBooks → Billed. Takes the job off the "Existing job" list. */
 export async function markBilled(actor: Actor, projectId: string, qbInvoiceNo?: string) {
   requirePerm(actor, "billing.edit");
   return tx(async (t) => {

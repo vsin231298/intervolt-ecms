@@ -95,7 +95,7 @@ function Row({ l, v }: { l: string; v: number }) {
   return <div className="flex justify-between"><span>{l}</span><span>{cad.format(v)}</span></div>;
 }
 
-/** Print the read-only sheet (office admin copies it into QuickBooks). */
+/** Print the read-only sheet (office manager copies it into QuickBooks). */
 export function PrintButton() {
   return <button type="button" onClick={() => window.print()} className="btn btn-secondary">Print</button>;
 }

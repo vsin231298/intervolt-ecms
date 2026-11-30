@@ -10,7 +10,7 @@ export async function saveSheetAction(_p: ActionState, fd: FormData) {
     try { payload = JSON.parse(str(d.payload)); } catch { throw new UserError("Could not read the sheet. Refresh and try again."); }
     const ready = str(d.intent) === "ready";
     await bs.saveSheet(actor, str(d.projectId), payload, ready);
-    return ready ? { message: "Ready to bill. Office admin can see it now.", redirectTo: `/billing/${str(d.projectId)}` } : "Draft saved.";
+    return ready ? { message: "Ready to bill. Office Manager can see it now.", redirectTo: `/billing/${str(d.projectId)}` } : "Draft saved.";
   });
 }
 export async function reopenSheetAction(_p: ActionState, fd: FormData) {

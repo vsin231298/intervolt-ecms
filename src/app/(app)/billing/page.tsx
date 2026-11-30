@@ -24,7 +24,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const canEdit = can(user.role, "project.manage");
   return (
     <div>
-      <PageHeader title="Billing" subtitle="PM finalizes → Ready to bill → office admin invoices in QuickBooks → Billed." />
+      <PageHeader title="Billing" subtitle="PM finalizes → Ready to bill → office manager invoices in QuickBooks → Billed." />
       <Tabs current={tab} items={[
         { key: "ready", label: "Ready to bill", href: "/billing?tab=ready", count: counts.ready },
         { key: "finalize", label: "To finalize", href: "/billing?tab=finalize", count: counts.finalize },

@@ -17,14 +17,18 @@ export function TimeOffPicker({ action, todayIso, work, requested, off }: { acti
   const [b, setB] = useState<string | null>(null);
   const [step, setStep] = useState<"pick" | "details">("pick");
   const [partial, setPartial] = useState(false);
+  const [multi, setMulti] = useState(false);
   const start = a && b ? (a < b ? a : b) : a;
   const end = a && b ? (a < b ? b : a) : a;
   const days = Math.round(((end ? new Date(end).getTime() : 0) - (start ? new Date(start).getTime() : 0)) / 86_400_000) + 1;
+  // One day: a tap just moves the pick. Several days: first tap = start, second tap = end.
   const tap = (d: string) => {
+    if (!multi) { setA(d === a ? null : d); setB(null); return; }
     if (!a || (a && b)) { setA(d); setB(null); }
     else if (d === a) setA(null);
     else setB(d);
   };
+  const setMode = (m: boolean) => { setMulti(m); setA(null); setB(null); };
   const first = month.getUTCDay();
   const count = utc(month.getUTCFullYear(), month.getUTCMonth() + 1, 0).getUTCDate();
   const cells = [...Array(first).fill(null), ...Array.from({ length: count }, (_, i) => utc(month.getUTCFullYear(), month.getUTCMonth(), i + 1))];
@@ -59,6 +63,10 @@ export function TimeOffPicker({ action, todayIso, work, requested, off }: { acti
 
   return (
     <div>
+      <div className="mb-3 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 text-sm font-medium">
+        <button type="button" onClick={() => setMode(false)} className={"rounded-md py-2 " + (!multi ? "bg-white shadow" : "text-slate-600")}>One day</button>
+        <button type="button" onClick={() => setMode(true)} className={"rounded-md py-2 " + (multi ? "bg-white shadow" : "text-slate-600")}>Several days</button>
+      </div>
       <div className="mb-2 flex items-center justify-between">
         <button type="button" aria-label="Previous month" onClick={() => setMonth(utc(month.getUTCFullYear(), month.getUTCMonth() - 1, 1))} className="rounded p-2 hover:bg-slate-100"><ChevronLeft className="h-5 w-5" /></button>
         <div className="font-semibold">{month.toLocaleDateString("en-CA", { month: "long", year: "numeric", timeZone: "UTC" })}</div>
@@ -90,7 +98,12 @@ export function TimeOffPicker({ action, todayIso, work, requested, off }: { acti
         <span className="flex items-center gap-1"><span className="h-3 w-3 rounded border border-purple-300 bg-purple-50" /> Requested</span>
         <span className="flex items-center gap-1"><span className="h-3 w-3 rounded bg-slate-200" /> Time off</span>
       </div>
-      <p className="mt-2 text-xs text-slate-500">{start ? `${start === end ? label(start) : `${label(start)} – ${label(end!)}`} selected. Tap another day for a range.` : "Tap a day. Tap a second day for a range."}</p>
+      <div className="mt-2 flex items-center justify-between gap-2 text-sm">
+        <span className="text-slate-600">{start
+          ? <><b>{start === end ? label(start) : `${label(start)} – ${label(end!)}`}</b>{multi && !b ? " · now tap the last day" : ""}</>
+          : multi ? "Tap the first day." : "Tap the day."}</span>
+        {start ? <button type="button" onClick={() => { setA(null); setB(null); }} className="btn btn-ghost btn-sm">Clear</button> : null}
+      </div>
       <button type="button" disabled={!start} onClick={() => setStep("details")} className="btn btn-primary mt-3 w-full disabled:opacity-40">Next</button>
     </div>
   );

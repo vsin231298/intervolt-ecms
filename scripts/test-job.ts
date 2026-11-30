@@ -63,6 +63,7 @@ async function remove() {
   await prisma.worker.deleteMany({ where: { name: WORKER } });
   // Test logins are switched off (not deleted: the audit log keeps who did what).
   const testUsers = await prisma.user.findMany({ where: { email: { in: [TEST_EMAIL, OFFICE_EMAIL] } } });
+  await prisma.announcement.deleteMany({ where: { authorId: { in: testUsers.map((u) => u.id) } } });
   await prisma.conversation.deleteMany({ where: { members: { some: { userId: { in: testUsers.map((u) => u.id) } } } } });
   for (const tu of testUsers) {
     await prisma.session.deleteMany({ where: { userId: tu.id } });
@@ -109,7 +110,7 @@ async function add() {
 
   // Work orders: one sent by the electrician (with a photo), one the office is asking them to fill
   await labour.completeWorkOrder(sparky, p.id, labour.signoffSchema.parse({ workSummary: "TEST: installed 4 pot lights in kitchen, rough-in for island", jobStatus: "RETURN_VISIT", materialsUsed: [{ item: "LED pot light", quantity: "4" }] }), null, []);
-  await labour.requestWorkOrders(admin, { userIds: [tu.id], projectId: p.id, date: addDays(today(), -1), note: "TEST: please fill yesterday's work order" });
+  await labour.requestWorkOrders(office, { userIds: [tu.id], projectId: p.id, date: addDays(today(), -1), note: "TEST: please fill yesterday's work order" });
 
   // Time off waiting for approval, and a chat between the two test logins
   await team.requestTimeOff(sparky, team.timeOffSchema.parse({ startDate: addDays(today(), 7), endDate: addDays(today(), 8), reason: "TEST: dentist + family" }));
@@ -117,6 +118,8 @@ async function add() {
   const convId = conv.id;
   await team.sendMessage(office, convId, "TEST: can you send me a photo of the panel?");
   await team.sendMessage(sparky, convId, "TEST: here it is", [pic("panel.png", [90, 90, 90])]);
+
+  await team.sendAnnouncement(office, { title: "TEST: safety meeting Friday 7 AM", body: "TEST announcement. Only the test electrician gets this one.", audience: "PEOPLE", userIds: [sparky.id] });
 
   // Material used, change order, site update
   await prisma.materialUsage.create({ data: { projectId: p.id, description: "14/2 NMD90", quantity: 40, unit: "m", usedOn: addDays(today(), -1), note: "TEST", workerId: w.id, createdById: admin.id } });

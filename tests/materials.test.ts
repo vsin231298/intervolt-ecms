@@ -78,6 +78,21 @@ describe("material requests", () => {
     expect((await mat.officeRequests(office, "received")).some((r) => r.id === pk.id)).toBe(true);
   });
 
+  it("office logs a delivery at the office with a picture, then tags it", async () => {
+    await expect(mat.requestMaterial(jordan, null, [], { jobName: "X", source: "DELIVERY" }, [photo("d.jpg")])).rejects.toThrow();
+    await expect(mat.requestMaterial(office, null, [], { jobName: "Smith reno", source: "DELIVERY" })).rejects.toThrow(/picture/);
+    const d = await mat.requestMaterial(office, null, [], { jobName: "Smith reno", source: "DELIVERY" }, [photo("box.jpg")]);
+    expect(d.status).toBe("RECEIVED");
+    expect((await mat.officeCounts(office)).arrivals).toBe(1);
+    const list = await mat.officeRequests(office, "arrivals");
+    expect(list.map((r) => r.id)).toEqual([d.id]);
+    expect(list[0].slips).toHaveLength(1);
+    expect((await mat.officeRequests(office, "received")).some((r) => r.id === d.id)).toBe(false);
+    expect(await prisma.notification.count({ where: { userId: pm.id, type: "material.delivery" } })).toBe(1);
+    await mat.tagRequestJob(pm, d.id, jobId);
+    expect((await mat.officeCounts(office)).arrivals).toBe(0);
+  });
+
   it("electrician can cancel their own pending request", async () => {
     const mr = await mat.requestMaterial(jordan, jobId, [{ description: "Wire nuts", quantity: 1, unit: "box" }], {});
     await mat.cancelRequest(jordan, mr.id);

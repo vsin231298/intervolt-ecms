@@ -54,7 +54,7 @@ export function parseItems(names: string[], qtys: string[], units: string[]) {
 export const jobLabel = (j: { name: string; location: string | null; siteContactName: string | null; client: { name: string } | null }) =>
   [j.client?.name ?? j.siteContactName ?? j.name, j.location].filter(Boolean).join(" · ");
 
-export const requestSchema = z.object({ jobName: zOptText(200), neededBy: zOptDate, notes: zOptText(1000), source: z.enum(["REQUEST", "PICKUP"]).default("REQUEST") });
+export const requestSchema = z.object({ jobName: zOptText(200), neededBy: zOptDate, notes: zOptText(1000), source: z.enum(["REQUEST", "PICKUP", "DELIVERY"]).default("REQUEST") });
 
 const isImage = (f: UploadFile) => f.type.startsWith("image/") || /\.(jpe?g|png|heic|webp)$/i.test(f.name);
 const label = (mr: { jobName: string | null; project: { name: string } | null }) => mr.project?.name ?? mr.jobName ?? "No job";
@@ -74,13 +74,16 @@ export async function requestMaterial(actor: Actor, projectId: string | null, it
   const input = requestSchema.parse(raw);
   assert(can(actor.role, "field.use") || isMaterialOffice(actor), "Not allowed.");
   const jobName = input.jobName?.trim() || null;
+  const delivery = input.source === "DELIVERY";
+  if (delivery) requireOffice(actor);
   if (projectId) await assertFieldAccess(actor, projectId);
   else assert(jobName, "Type the job name.");
-  assert(items.length, "Add at least one item.");
+  if (delivery) assert(items.length || photos.length, "Take a picture or add items.");
+  else assert(items.length, "Add at least one item.");
   assert(items.length <= 60, "At most 60 items per request.");
   assert(photos.length <= 5, "At most 5 photos.");
   assert(photos.every(isImage), "Photos only.");
-  const pickup = input.source === "PICKUP";
+  const pickup = input.source === "PICKUP" || delivery; // both are logged straight as received
   if (input.neededBy && !pickup) assert(input.neededBy >= addDays(today(), -1), "Needed-by date is in the past.");
   return tx(async (t) => {
     const p = projectId ? await loadProject(t, projectId) : null;
@@ -97,8 +100,11 @@ export async function requestMaterial(actor: Actor, projectId: string | null, it
     await saveFiles(t, actor, mr.id, pickup ? "SLIP" : "PHOTO", photos);
     const job = p?.name ?? jobName!;
     const list = `${items.slice(0, 3).map((i) => `${i.quantity} ${i.unit} ${i.description}`).join(", ")}${items.length > 3 ? ` +${items.length - 3} more` : ""}`;
-    await audit(t, actor, { action: pickup ? "materialRequest.pickup" : "materialRequest.create", entityType: "MaterialRequest", entityId: mr.id, projectId: projectId ?? undefined, summary: `${number}: ${actor.name} ${pickup ? "picked up" : "requested"} ${items.length} item(s) for ${job}` });
-    if (!pickup) {
+    const verb = delivery ? "logged an office delivery" : pickup ? "picked up" : "requested";
+    await audit(t, actor, { action: delivery ? "materialRequest.delivery" : pickup ? "materialRequest.pickup" : "materialRequest.create", entityType: "MaterialRequest", entityId: mr.id, projectId: projectId ?? undefined, summary: `${number}: ${actor.name} ${verb} (${items.length} item(s), ${photos.length} photo(s)) for ${job}` });
+    if (delivery) {
+      await notifyRoles(t, MATERIAL_OFFICE_ROLES, { type: "material.delivery", title: `Delivery at office: ${job}`, body: `${actor.name}${items.length ? `: ${list}` : ""}`, link: "/materials?tab=arrivals", projectId: projectId ?? undefined }, actor.id);
+    } else if (!pickup) {
       const when = input.neededBy ? ` · needed ${input.neededBy.toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })}` : "";
       await notifyRoles(t, MATERIAL_OFFICE_ROLES, { type: "material.request", title: `Material request: ${job}`, body: `${actor.name}: ${list}${when}`, link: "/materials", projectId: projectId ?? undefined }, actor.id);
     }
@@ -221,9 +227,9 @@ export async function myRequests(actor: Actor, projectId?: string) {
   return withFiles(rows);
 }
 
-export const OFFICE_TABS = ["pending", "processed", "delivered", "received", "used"] as const;
+export const OFFICE_TABS = ["pending", "processed", "delivered", "received", "arrivals", "used"] as const;
 export type OfficeTab = (typeof OFFICE_TABS)[number];
-const TAB_STATUS: Record<Exclude<OfficeTab, "used">, string[]> = { pending: ["REQUESTED"], processed: ["ORDERED", "PROCESSED"], delivered: ["DELIVERED"], received: ["RECEIVED"] };
+const TAB_STATUS: Record<Exclude<OfficeTab, "used">, string[]> = { pending: ["REQUESTED"], processed: ["ORDERED", "PROCESSED"], delivered: ["DELIVERED"], received: ["RECEIVED"], arrivals: ["RECEIVED"] };
 
 export async function officeRequests(actor: Actor, tab: Exclude<OfficeTab, "used">, opts: { from?: Date; to?: Date; projectId?: string; untagged?: boolean } = {}) {
   requireOffice(actor);
@@ -231,7 +237,8 @@ export async function officeRequests(actor: Actor, tab: Exclude<OfficeTab, "used
     where: {
       status: { in: TAB_STATUS[tab] as never },
       ...(opts.projectId ? { projectId: opts.projectId } : opts.untagged ? { projectId: null } : {}),
-      ...(tab === "received" ? { receivedAt: { gte: opts.from ?? addDays(today(), -30), ...(opts.to ? { lt: addDays(opts.to, 1) } : {}) } } : {}),
+      ...(tab === "arrivals" ? { source: "DELIVERY" } : tab === "received" ? { source: { not: "DELIVERY" } } : {}),
+      ...(tab === "received" || tab === "arrivals" ? { receivedAt: { gte: opts.from ?? addDays(today(), -30), ...(opts.to ? { lt: addDays(opts.to, 1) } : {}) } } : {}),
     },
     include: { lines: true, files: { select: { id: true, kind: true } }, project: { select: { id: true, name: true, number: true, location: true, siteContactName: true, client: { select: { name: true } } } } },
     orderBy: tab === "pending" ? [{ neededBy: "asc" }, { createdAt: "asc" }] : [{ createdAt: "desc" }],
@@ -243,15 +250,17 @@ export async function officeRequests(actor: Actor, tab: Exclude<OfficeTab, "used
 }
 
 export async function officeCounts(actor: Actor) {
-  if (!isMaterialOffice(actor)) return { pending: 0, processed: 0, delivered: 0 };
+  if (!isMaterialOffice(actor)) return { pending: 0, processed: 0, delivered: 0, arrivals: 0 };
+  const arrivals = await prisma.materialRequest.count({ where: { source: "DELIVERY", projectId: null } });
   const g = await prisma.materialRequest.groupBy({ by: ["status"], where: { status: { in: ["REQUESTED", "ORDERED", "PROCESSED", "DELIVERED"] } }, _count: true });
   const n = (s: string[]) => g.filter((x) => s.includes(x.status)).reduce((a, x) => a + x._count, 0);
-  return { pending: n(["REQUESTED"]), processed: n(["ORDERED", "PROCESSED"]), delivered: n(["DELIVERED"]) };
+  return { pending: n(["REQUESTED"]), processed: n(["ORDERED", "PROCESSED"]), delivered: n(["DELIVERED"]), arrivals };
 }
 
 export async function pendingMaterialCount(role: Role) {
   if (isFieldOnly(role)) return 0;
-  return prisma.materialRequest.count({ where: { status: "REQUESTED" } });
+  // New requests + office deliveries not tagged to a job yet
+  return prisma.materialRequest.count({ where: { OR: [{ status: "REQUESTED" }, { source: "DELIVERY", projectId: null }] } });
 }
 
 /** Material used, grouped by day → job → person. */

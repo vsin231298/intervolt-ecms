@@ -16,7 +16,6 @@ async function go(fn: (actor: NonNullable<Awaited<ReturnType<typeof currentUser>
   if (!actor) return { ok: false, error: "Your session has expired. Sign in again." };
   try {
     const r = await fn(actor);
-    revalidatePath("/dispatch");
     revalidatePath("/schedule");
     return { ok: true, ...r };
   } catch (e) {

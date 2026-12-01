@@ -10,6 +10,7 @@ import { can } from "@/lib/rbac";
 import { addTimeOffAction, createShiftAction, decideTimeOffAction, publishWeekAction } from "@/app/actions/team";
 import { describeTimeOff } from "@/services/team";
 import { ShiftEditForm } from "@/components/ShiftEdit";
+import { ScheduleBoard } from "./board";
 
 function fmtT(t: string | null) {
   if (!t) return "";
@@ -17,11 +18,11 @@ function fmtT(t: string | null) {
   return `${((h + 11) % 12) + 1}${m ? `:${String(m).padStart(2, "0")}` : ""}${h < 12 ? "a" : "p"}`;
 }
 
-export default async function SchedulePage({ searchParams }: { searchParams: Promise<{ view?: string; from?: string; worker?: string; job?: string; edit?: string }> }) {
+export default async function SchedulePage({ searchParams }: { searchParams: Promise<{ view?: string; from?: string; worker?: string; job?: string; edit?: string; weekend?: string }> }) {
   const user = await requireUser("jobs.view");
   const canEdit = can(user.role, "labour.schedule");
   const sp = await searchParams;
-  const view = sp.view === "job" || sp.view === "date" || sp.view === "timeoff" ? sp.view : "employee";
+  const view = sp.view === "job" || sp.view === "date" || sp.view === "timeoff" || (sp.view === "board" && canEdit) ? sp.view : "employee";
   const t0 = today();
   const start = parseDate(sp.from ?? "") ?? addDays(t0, -((t0.getUTCDay() + 6) % 7)); // Monday of this week
   const days = Array.from({ length: view === "date" ? 1 : 14 }, (_, i) => addDays(start, i));
@@ -101,11 +102,14 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         </Card>
       ) : null}
       <Tabs current={view} items={[
+        ...(canEdit ? [{ key: "board", label: "Board (drag & drop)", href: qsBase({ view: "board" }) }] : []),
         { key: "employee", label: "By employee", href: qsBase({ view: "employee" }) },
         { key: "job", label: "By job", href: qsBase({ view: "job" }) },
         { key: "date", label: "By date", href: qsBase({ view: "date" }) },
         { key: "timeoff", label: "Time off", href: qsBase({ view: "timeoff" }), count: pending.length || undefined },
       ]} />
+      {view === "board" ? <ScheduleBoard sp={sp} /> : null}
+      {view === "board" ? null : <>
       {view !== "timeoff" ? (
         drafts ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
@@ -202,6 +206,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
           {view === "job" && assignments.length === 0 ? <div className="p-4"><Empty>No assignments in this period.</Empty></div> : null}
         </div>
       )}
+      </>}
     </div>
   );
 }

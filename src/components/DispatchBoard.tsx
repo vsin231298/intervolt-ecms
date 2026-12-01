@@ -206,7 +206,7 @@ export function DispatchBoard({ days, weekEndIso, workers, jobs, shifts: initial
                                   className={`group cursor-grab select-none rounded-md px-1.5 py-1 leading-tight active:cursor-grabbing ${s.published ? "border border-brand-600 bg-brand-600 text-white" : "border border-dashed border-brand-600 bg-white text-brand-700"} ${sel ? "ring-2 ring-blue-400 ring-offset-1" : ""} ${s.id.startsWith("tmp-") ? "opacity-60" : ""}`}>
                                   <div className="truncate font-medium">{s.label.split(" · ")[0]}</div>
                                   <div className={`truncate text-[10px] ${s.published ? "text-white/80" : "text-slate-500"}`}>{s.start ? `${t12(s.start)}–${t12(s.end)}` : `${s.hours} h`}{s.label.split(" · ")[1] ? ` · ${s.label.split(" · ")[1]}` : ""}</div>
-                                  {!s.id.startsWith("tmp-") ? <Link href={`/schedule?view=employee&from=${days[0]}&edit=${s.id}`} onClick={(e) => e.stopPropagation()} className={`hidden text-[10px] underline group-hover:inline ${s.published ? "text-white/90" : "text-brand-700"}`}>Edit</Link> : null}
+                                  {!s.id.startsWith("tmp-") ? <Link href={`/schedule?view=board&from=${days[0]}&edit=${s.id}`} onClick={(e) => e.stopPropagation()} className={`hidden text-[10px] underline group-hover:inline ${s.published ? "text-white/90" : "text-brand-700"}`}>Edit</Link> : null}
                                 </div>
                               );
                             })}

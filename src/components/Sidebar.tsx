@@ -6,9 +6,9 @@ import { useState } from "react";
 import clsx from "clsx";
 import {
   LayoutDashboard, Target, Briefcase, CalendarDays, Users, Clock, ShoppingCart, FileStack, Wallet, FolderOpen,
-  HardHat, Building2, BarChart3, Smartphone, ClipboardList, Megaphone, MessageSquare, CalendarX, Receipt, Settings, ShieldCheck, UserCog, Menu, X, Package, SearchCheck, LayoutGrid } from "lucide-react";
+  HardHat, Building2, BarChart3, Smartphone, ClipboardList, Megaphone, MessageSquare, CalendarX, Receipt, Settings, ShieldCheck, UserCog, Menu, X, Package, SearchCheck } from "lucide-react";
 
-const ICONS = { Package, SearchCheck, LayoutGrid, LayoutDashboard, Target, Briefcase, CalendarDays, Users, Clock, ShoppingCart, FileStack, Wallet, FolderOpen, HardHat, Building2, BarChart3, Smartphone, ClipboardList, Megaphone, MessageSquare, CalendarX, Receipt, Settings, ShieldCheck, UserCog };
+const ICONS = { Package, SearchCheck, LayoutDashboard, Target, Briefcase, CalendarDays, Users, Clock, ShoppingCart, FileStack, Wallet, FolderOpen, HardHat, Building2, BarChart3, Smartphone, ClipboardList, Megaphone, MessageSquare, CalendarX, Receipt, Settings, ShieldCheck, UserCog };
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS; section?: string; badge?: number };
 
 export function Sidebar({ items }: { items: NavItem[] }) {

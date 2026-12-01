@@ -250,6 +250,39 @@ export async function updateAssignment(actor: Actor, raw: z.input<typeof editShi
   });
 }
 
+/**
+ * Dispatch board: move a shift to another person and/or day (same job, same times).
+ * Published shifts stay published; the people affected get a "Schedule changed" alert.
+ */
+export async function moveShift(actor: Actor, id: string, workerId: string, date: Date) {
+  requirePerm(actor, "labour.schedule");
+  return tx(async (t) => {
+    const a = await t.labourAssignment.findUnique({ where: { id }, include: { worker: true, project: true } });
+    if (!a) throw new NotFoundError("Shift");
+    if (a.workerId === workerId && a.date.getTime() === date.getTime()) return { warnings: [] as string[] };
+    const w = await t.worker.findUnique({ where: { id: workerId } });
+    assert(w && w.active, "Pick an active employee.");
+    const clash = await t.labourAssignment.findFirst({ where: { workerId, projectId: a.projectId, date, id: { not: a.id } } });
+    if (clash) throw new UserError(`${w.name} is already on this job that day.`);
+    await t.labourAssignment.update({ where: { id }, data: { workerId, date } });
+    const warnings: string[] = [];
+    const elsewhere = await t.labourAssignment.findFirst({ where: { workerId, date, id: { not: a.id } }, include: { project: true } });
+    if (elsewhere) warnings.push(`${w.name} is also on ${elsewhere.project.name} that day.`);
+    const off = await t.timeOff.findFirst({ where: { workerId, status: { in: ["APPROVED", "PENDING"] }, startDate: { lte: date }, endDate: { gte: date } } });
+    if (off) warnings.push(`${w.name} has time off ${off.status === "PENDING" ? "requested " : ""}that day.`);
+    if (a.publishedAt) {
+      if (a.workerId !== workerId) {
+        if (a.worker.userId) await notifyUsers(t, [a.worker.userId], { type: "schedule.changed", title: `Schedule changed: ${shortDay(a.date)}`, body: `Removed from ${a.project.name}`, link: "/field" }, actor.id);
+        if (w.userId) await notifyUsers(t, [w.userId], { type: "schedule.changed", title: `Schedule changed: ${shortDay(date)}`, body: `Added to ${a.project.name}${a.startTime ? ` · ${a.startTime}-${a.endTime}` : ""}`, link: "/field" }, actor.id);
+      } else if (w.userId) {
+        await notifyUsers(t, [w.userId], { type: "schedule.changed", title: `Schedule changed: ${shortDay(a.date)}, ${shortDay(date)}`, body: `${a.project.name} moved to ${shortDay(date)}`, link: "/field" }, actor.id);
+      }
+    }
+    await audit(t, actor, { action: "schedule.move", entityType: "LabourAssignment", entityId: id, projectId: a.projectId, summary: `${a.project.number}: ${a.worker.name} ${shortDay(a.date)} → ${w.name} ${shortDay(date)}` });
+    return { warnings };
+  });
+}
+
 export async function removeAssignment(actor: Actor, id: string) {
   requirePerm(actor, "labour.schedule");
   return tx(async (t) => {

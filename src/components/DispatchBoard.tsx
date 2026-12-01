@@ -105,7 +105,10 @@ export function DispatchBoard({ days, weekEndIso, workers, jobs, shifts: initial
     });
   }
 
-  const startDrag = (d: NonNullable<Drag>) => (e: React.DragEvent) => { setDrag(d); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", d.id); };
+  // Some browsers cancel a drag if the page changes the moment it starts, so the highlight is set a tick later.
+  const startDrag = (d: NonNullable<Drag>) => (e: React.DragEvent) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", `${d.kind}:${d.id}`); setTimeout(() => setDrag(d), 0); };
+  // Read what is being dropped from the drag itself (works even if the highlight state was missed).
+  const dropped = (e: React.DragEvent): Drag => { const [kind, id] = (e.dataTransfer.getData("text/plain") || "").split(":"); return (kind === "job" || kind === "shift") && id ? { kind, id } : drag; };
   const endDrag = () => { setDrag(null); setOver(null); };
   const tapPick = (d: NonNullable<Drag>) => (e: React.MouseEvent) => { e.stopPropagation(); setPicked((p) => (p && p.kind === d.kind && p.id === d.id ? null : d)); };
   const active = drag ?? picked;
@@ -119,9 +122,9 @@ export function DispatchBoard({ days, weekEndIso, workers, jobs, shifts: initial
           <span className="ml-1">break</span><input type="number" min={0} max={480} step={5} value={brk} onChange={(e) => setBrk(Number(e.target.value) || 0)} className="input w-16 py-1" aria-label="Break minutes" />min
         </label>
         <div
-          onDragOver={(e) => { if (drag?.kind === "shift") { e.preventDefault(); setOver("bin"); } }}
+          onDragOver={(e) => { e.preventDefault(); if (over !== "bin") setOver("bin"); }}
           onDragLeave={() => setOver(null)}
-          onDrop={(e) => { e.preventDefault(); if (drag?.kind === "shift") remove(drag.id); endDrag(); }}
+          onDrop={(e) => { e.preventDefault(); const d = dropped(e); if (d?.kind === "shift") remove(d.id); endDrag(); }}
           onClick={() => { if (picked?.kind === "shift") { remove(picked.id); setPicked(null); } }}
           className={`flex items-center gap-1.5 rounded-md border border-dashed px-3 py-1.5 text-sm ${over === "bin" ? "border-red-500 bg-red-50 text-red-700" : active?.kind === "shift" ? "border-red-300 text-red-600" : "border-slate-300 text-slate-400"}`}>
           <Trash2 className="h-4 w-4" />Drop here to remove
@@ -191,9 +194,9 @@ export function DispatchBoard({ days, weekEndIso, workers, jobs, shifts: initial
                       const off = offFor(w.id, iso);
                       return (
                         <td key={iso}
-                          onDragOver={(e) => { if (drag) { e.preventDefault(); if (over !== cell) setOver(cell); } }}
+                          onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (over !== cell) setOver(cell); }}
                           onDragLeave={() => setOver((o) => (o === cell ? null : o))}
-                          onDrop={(e) => { e.preventDefault(); if (drag) place(drag, w.id, iso); endDrag(); }}
+                          onDrop={(e) => { e.preventDefault(); const d = dropped(e); if (d) place(d, w.id, iso); endDrag(); }}
                           onClick={() => { if (picked) { place(picked, w.id, iso); setPicked(null); } }}
                           className={`h-16 border-b border-slate-100 p-1 transition-colors ${over === cell ? "bg-blue-50 ring-2 ring-inset ring-blue-400" : picked ? "cursor-pointer hover:bg-blue-50" : ""} ${iso === todayIso ? "bg-orange-50/40" : ""}`}>
                           {off ? <div className={`mb-1 rounded px-1.5 py-0.5 text-[10px] ${off.pending ? "bg-purple-50 text-purple-700" : "bg-slate-100 text-slate-600"}`} style={off.pending ? undefined : { backgroundImage: "repeating-linear-gradient(45deg,transparent,transparent 4px,rgba(100,116,139,.12) 4px,rgba(100,116,139,.12) 8px)" }}>{off.pending ? "Time off asked" : "Time off"}{off.partial ? ` ${off.partial}` : ""}</div> : null}

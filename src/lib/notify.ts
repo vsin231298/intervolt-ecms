@@ -1,4 +1,5 @@
 import type { Role } from "@prisma/client";
+import { withManagers } from "@/lib/rbac";
 import type { Tx } from "./db";
 
 export type NotificationInput = {
@@ -30,7 +31,7 @@ export async function notifyUsers(tx: Tx, userIds: (string | null | undefined)[]
 }
 
 export async function notifyRoles(tx: Tx, roles: Role[], n: NotificationInput, exceptUserId?: string) {
-  const users = await tx.user.findMany({ where: { role: { in: roles }, active: true }, select: { id: true } });
+  const users = await tx.user.findMany({ where: { role: { in: withManagers(roles) }, active: true }, select: { id: true } });
   return notifyUsers(tx, users.map((u) => u.id), n, exceptUserId);
 }
 

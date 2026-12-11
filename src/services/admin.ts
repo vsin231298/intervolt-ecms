@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { OrgType, Role } from "@prisma/client";
+import { OrgType } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { prisma, tx } from "@/lib/db";
 import { requirePerm, type Actor } from "@/lib/actor";
+import { ASSIGNABLE_ROLES } from "@/lib/rbac";
 import { audit } from "@/lib/audit";
 import { NotFoundError, UserError, assert } from "@/lib/errors";
 import { zDateTime, zOptId, zOptText, zText } from "@/lib/forms";
@@ -17,7 +18,7 @@ export const passwordRule = z.string().min(10, "Password must be at least 10 cha
 export const userSchema = z.object({
   name: zText(200),
   email: z.string().trim().toLowerCase().email("Enter a valid email"),
-  role: z.nativeEnum(Role),
+  role: z.enum(ASSIGNABLE_ROLES, { errorMap: () => ({ message: "Pick Manager or Electrician" }) }),
   phone: zOptText(50),
   active: z.boolean().default(true),
   password: z.preprocess((v) => (v === "" ? undefined : v), passwordRule.optional()),

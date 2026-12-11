@@ -104,17 +104,28 @@ export function permissionsFor(role: Role): Permission[] {
   return [...(MATRIX[role] ?? [])];
 }
 
+/** The only two roles given out: Manager (full office + field access) and Electrician (field app only).
+ *  The other roles stay in the database so older accounts keep working until moved to one of these. */
+export const ASSIGNABLE_ROLES = ["ADMIN", "ELECTRICIAN"] as const satisfies readonly Role[];
+export const isOldRole = (role: Role) => !(ASSIGNABLE_ROLES as readonly Role[]).includes(role);
+
 export const ROLE_LABELS: Record<Role, string> = {
-  ADMIN: "Administrator",
-  PROJECT_MANAGER: "Project Manager",
-  ESTIMATOR: "Estimator",
-  PROCUREMENT: "Procurement Manager",
-  ACCOUNTING: "Accounting",
-  OFFICE_ADMIN: "Office Manager",
-  SITE_SUPERVISOR: "Site Supervisor",
+  ADMIN: "Manager",
+  PROJECT_MANAGER: "Project Manager (old role)",
+  ESTIMATOR: "Estimator (old role)",
+  PROCUREMENT: "Procurement (old role)",
+  ACCOUNTING: "Accounting (old role)",
+  OFFICE_ADMIN: "Office Manager (old role)",
+  SITE_SUPERVISOR: "Site Supervisor (old role)",
   ELECTRICIAN: "Electrician",
-  READ_ONLY: "Read-only User",
+  READ_ONLY: "Read-only (old role)",
 };
+
+/** Office alerts and pickers aimed at an office role also reach Managers, so nothing is missed now that
+ *  every office person is a Manager. */
+export function withManagers(roles: Role[]): Role[] {
+  return roles.some((r) => r !== "ELECTRICIAN") && !roles.includes("ADMIN") ? [...roles, "ADMIN"] : roles;
+}
 
 /** Roles whose users only see the field app and their assigned jobs. */
 export function isFieldOnly(role: Role) {

@@ -18,7 +18,7 @@ export const passwordRule = z.string().min(10, "Password must be at least 10 cha
 export const userSchema = z.object({
   name: zText(200),
   email: z.string().trim().toLowerCase().email("Enter a valid email"),
-  role: z.enum(ASSIGNABLE_ROLES, { errorMap: () => ({ message: "Pick Manager or Electrician" }) }),
+  role: z.enum(ASSIGNABLE_ROLES, { errorMap: () => ({ message: "Pick PM Team or Electrician" }) }),
   phone: zOptText(50),
   active: z.boolean().default(true),
   password: z.preprocess((v) => (v === "" ? undefined : v), passwordRule.optional()),

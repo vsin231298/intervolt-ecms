@@ -104,13 +104,13 @@ export function permissionsFor(role: Role): Permission[] {
   return [...(MATRIX[role] ?? [])];
 }
 
-/** The only two roles given out: Manager (full office + field access) and Electrician (field app only).
+/** The only two roles given out: PM Team (full office + field access) and Electrician (field app only).
  *  The other roles stay in the database so older accounts keep working until moved to one of these. */
 export const ASSIGNABLE_ROLES = ["ADMIN", "ELECTRICIAN"] as const satisfies readonly Role[];
 export const isOldRole = (role: Role) => !(ASSIGNABLE_ROLES as readonly Role[]).includes(role);
 
 export const ROLE_LABELS: Record<Role, string> = {
-  ADMIN: "Manager",
+  ADMIN: "PM Team",
   PROJECT_MANAGER: "Project Manager (old role)",
   ESTIMATOR: "Estimator (old role)",
   PROCUREMENT: "Procurement (old role)",
@@ -121,8 +121,8 @@ export const ROLE_LABELS: Record<Role, string> = {
   READ_ONLY: "Read-only (old role)",
 };
 
-/** Office alerts and pickers aimed at an office role also reach Managers, so nothing is missed now that
- *  every office person is a Manager. */
+/** Office alerts and pickers aimed at an office role also reach the PM Team, so nothing is missed now that
+ *  every office person is on the PM Team. */
 export function withManagers(roles: Role[]): Role[] {
   return roles.some((r) => r !== "ELECTRICIAN") && !roles.includes("ADMIN") ? [...roles, "ADMIN"] : roles;
 }

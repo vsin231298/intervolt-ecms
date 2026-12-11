@@ -59,15 +59,8 @@ const ALL = new Set<Permission>(PERMISSIONS);
 
 const MATRIX: Record<Role, Set<Permission>> = {
   ADMIN: ALL,
-  PROJECT_MANAGER: new Set<Permission>([
-    "jobs.view", "leads.edit", "leads.decide", "jobs.create", "estimate.edit", "estimate.finalize", "quote.edit",
-    "submission.edit", "submission.approvePrice", "submission.outcome", "project.activate", "project.manage",
-    "shopdrawing.edit", "shopdrawing.decide", "procurement.edit", "procurement.receive", "procurement.overrideDelivery",
-    "materials.edit", "labour.schedule", "time.submit", "time.manage", "dailyreport.submit", "rfi.create", "change.edit",
-    "change.approve", "financials.view", "billing.prepare", "supplierInvoice.approve", "inspection.edit", "closeout.edit",
-    "closeout.waive", "closeout.close", "documents.view", "documents.upload", "documents.approve", "company.documents",
-    "directory.edit", "workers.edit", "calendar.edit", "reports.view", "field.use",
-  ]),
+  // PM Team: all office and field work; only Admin manages users, settings and the audit log.
+  PROJECT_MANAGER: new Set<Permission>(PERMISSIONS.filter((p) => !p.startsWith("admin."))),
   ESTIMATOR: new Set<Permission>([
     "jobs.view", "leads.edit", "estimate.edit", "quote.edit", "submission.edit", "financials.view", "documents.view",
     "documents.upload", "directory.edit", "change.edit", "calendar.edit", "reports.view",
@@ -104,14 +97,14 @@ export function permissionsFor(role: Role): Permission[] {
   return [...(MATRIX[role] ?? [])];
 }
 
-/** The only two roles given out: PM Team (full office + field access) and Electrician (field app only).
+/** The roles given out: Admin (everything), PM Team (all office + field work) and Electrician (field app only).
  *  The other roles stay in the database so older accounts keep working until moved to one of these. */
-export const ASSIGNABLE_ROLES = ["ADMIN", "ELECTRICIAN"] as const satisfies readonly Role[];
+export const ASSIGNABLE_ROLES = ["ADMIN", "PROJECT_MANAGER", "ELECTRICIAN"] as const satisfies readonly Role[];
 export const isOldRole = (role: Role) => !(ASSIGNABLE_ROLES as readonly Role[]).includes(role);
 
 export const ROLE_LABELS: Record<Role, string> = {
-  ADMIN: "PM Team",
-  PROJECT_MANAGER: "Project Manager (old role)",
+  ADMIN: "Admin",
+  PROJECT_MANAGER: "PM Team",
   ESTIMATOR: "Estimator (old role)",
   PROCUREMENT: "Procurement (old role)",
   ACCOUNTING: "Accounting (old role)",
@@ -121,10 +114,11 @@ export const ROLE_LABELS: Record<Role, string> = {
   READ_ONLY: "Read-only (old role)",
 };
 
-/** Office alerts and pickers aimed at an office role also reach the PM Team, so nothing is missed now that
- *  every office person is on the PM Team. */
+/** Office alerts and pickers aimed at an office role also reach the PM Team and Admin, so nothing is missed
+ *  now that every office person is on the PM Team. */
 export function withManagers(roles: Role[]): Role[] {
-  return roles.some((r) => r !== "ELECTRICIAN") && !roles.includes("ADMIN") ? [...roles, "ADMIN"] : roles;
+  if (!roles.some((r) => r !== "ELECTRICIAN")) return roles;
+  return [...new Set<Role>([...roles, "PROJECT_MANAGER", "ADMIN"])];
 }
 
 /** Roles whose users only see the field app and their assigned jobs. */

@@ -93,7 +93,7 @@ describe("office review of work orders", () => {
     const row = board.rows.find((r) => r.id === A.id)!;
     expect(row.tab).toBe("ready");
     expect(Number(row.total)).toBeGreaterThan(0);
-    await expect(bs.markBilled(pm, A.id)).rejects.toThrow(); // PM can't mark billed
+    await expect(bs.markBilled(jordan, A.id)).rejects.toThrow(); // electricians can't mark billed (PM Team can)
     await bs.markBilled(office, A.id, "QB-1042");
     await expect(bs.reopenSheet(pm, A.id)).rejects.toThrow(/billed/);
     expect((await bs.billingBoard(pm)).rows.find((r) => r.id === A.id)?.tab).toBe("billed");

@@ -7,6 +7,7 @@ import { timeSearchWhere } from "@/lib/lookups";
 import { Card, Drawer, Empty, Field, Options, PageHeader, Stat } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { TimeEntries } from "@/components/TimeEntries";
+import { MultiPick } from "@/components/MultiPick";
 import { addTimeAction, officeClockOutAction } from "@/app/actions/labour";
 import { crewFlags } from "@/services/labour";
 import Link from "next/link";
@@ -14,7 +15,7 @@ import { fmtDate, fmtDateTime } from "@/lib/dates";
 
 const LIMIT = 3000;
 
-export default async function TimesheetsPage({ searchParams }: { searchParams: Promise<{ week?: string; from?: string; to?: string; worker?: string; job?: string; filter?: string; q?: string }> }) {
+export default async function TimesheetsPage({ searchParams }: { searchParams: Promise<{ week?: string; from?: string; to?: string; worker?: string | string[]; job?: string | string[]; filter?: string; q?: string }> }) {
   const user = await requireUser();
   const r = user.role;
   if (!can(r, "time.manage") && !can(r, "time.submit") && !can(r, "time.view")) {
@@ -34,7 +35,10 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
   const from = weekStart ?? parseDate(sp.from ?? "") ?? addDays(t0, -13);
   const to = weekStart ? addDays(weekStart, 6) : parseDate(sp.to ?? "") ?? t0;
   const wk = weekStart ?? thisWeek;
-  const qs = (o: Record<string, string | undefined>) => "/timesheets?" + new URLSearchParams(Object.entries(o).filter(([, v]) => v) as [string, string][]).toString();
+  const params = (o: Record<string, string | string[] | undefined>) => { const u = new URLSearchParams(); for (const [k, v] of Object.entries(o)) for (const x of [v ?? []].flat()) if (x) u.append(k, x); return u.toString(); };
+  const qs = (o: Record<string, string | string[] | undefined>) => "/timesheets?" + params(o);
+  const many = (v?: string | string[]) => [v ?? []].flat().filter(Boolean);
+  const workerIds = many(sp.worker), jobIds = many(sp.job);
   const weekHref = (w: Date) => qs({ week: isoDate(w), worker: sp.worker, job: sp.job, filter: sp.filter, q: sp.q });
   const short = (dt: Date) => dt.toLocaleDateString("en-CA", { month: "short", day: "numeric", timeZone: "UTC" });
   const pendingOnly = sp.filter === "pending";
@@ -42,7 +46,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
   const keep = { worker: sp.worker, job: sp.job, filter: sp.filter, q: q || undefined };
   const [entries, workers, jobs, openClocks] = await Promise.all([
     prisma.timeEntry.findMany({
-      where: { date: { gte: from, lte: to }, ...(sp.worker ? { workerId: sp.worker } : {}), ...(sp.job ? { projectId: sp.job } : {}), ...(pendingOnly ? { approvedAt: null } : {}), ...(q ? timeSearchWhere(q) : {}) },
+      where: { date: { gte: from, lte: to }, ...(workerIds.length ? { workerId: { in: workerIds } } : {}), ...(jobIds.length ? { projectId: { in: jobIds } } : {}), ...(pendingOnly ? { approvedAt: null } : {}), ...(q ? timeSearchWhere(q) : {}) },
       include: { worker: true, project: { select: { id: true, number: true, name: true, location: true } } },
       orderBy: [{ date: "desc" }, { worker: { name: "asc" } }],
       take: LIMIT + 1,
@@ -109,15 +113,15 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
       <form className="card flex flex-wrap items-end gap-3 p-4">
         <Field label="From"><input type="date" name="from" defaultValue={isoDate(from)} className="input" /></Field>
         <Field label="To"><input type="date" name="to" defaultValue={isoDate(to)} className="input" /></Field>
-        <Field label="Employee"><select name="worker" defaultValue={sp.worker ?? ""} className="input w-48"><Options items={workers} empty="All" /></select></Field>
+        <Field label="Employees"><MultiPick name="worker" items={workers} selected={workerIds} all="All employees" /></Field>
         <Field label="Search"><input name="q" defaultValue={q} placeholder="Employee, job, address, client, notes…" className="input w-72" /></Field>
-        <Field label="Job"><select name="job" defaultValue={sp.job ?? ""} className="input w-56"><Options items={jobs.map((j) => ({ value: j.id, label: `${j.number} ${j.name}` }))} empty="All" /></select></Field>
+        <Field label="Jobs"><MultiPick name="job" items={jobs.map((j) => ({ value: j.id, label: `${j.number} ${j.name}` }))} selected={jobIds} all="All jobs" /></Field>
         <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="filter" value="pending" defaultChecked={pendingOnly} /> Pending approval only</label>
         <button className="btn btn-secondary">Apply</button>
         <Link className="btn btn-ghost" href={qs({ from: isoDate(addDays(t0, -364)), to: isoDate(t0), ...keep })}>Last 12 months</Link>
         <Link className="btn btn-ghost" href={qs({ from: "2000-01-01", to: isoDate(t0), ...keep })}>All time</Link>
-        {sp.worker || sp.job || q || pendingOnly ? <Link className="btn btn-ghost" href={qs({ from: weekStart ? undefined : isoDate(from), to: weekStart ? undefined : isoDate(to), week: weekStart ? isoDate(weekStart) : undefined })}>Clear filters</Link> : null}
-        <a className="btn btn-ghost" href={`/api/export/timesheets?${new URLSearchParams(Object.entries({ from: isoDate(from), to: isoDate(to), worker: sp.worker, job: sp.job, q: q || undefined }).filter(([, v]) => v) as [string, string][]).toString()}`}>Export Excel</a>
+        {workerIds.length || jobIds.length || q || pendingOnly ? <Link className="btn btn-ghost" href={qs({ from: weekStart ? undefined : isoDate(from), to: weekStart ? undefined : isoDate(to), week: weekStart ? isoDate(weekStart) : undefined })}>Clear filters</Link> : null}
+        <a className="btn btn-ghost" href={`/api/export/timesheets?${params({ from: isoDate(from), to: isoDate(to), worker: workerIds, job: jobIds, q: q || undefined })}`}>Export Excel</a>
       </form>
 
       <div className="grid gap-4 sm:grid-cols-4">

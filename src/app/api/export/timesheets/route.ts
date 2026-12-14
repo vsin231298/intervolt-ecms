@@ -14,7 +14,7 @@ export async function GET(req: Request) {
   const from = parseDate(sp.get("from") ?? "") ?? addDays(today(), -13);
   const to = parseDate(sp.get("to") ?? "") ?? today();
   const entries = await prisma.timeEntry.findMany({
-    where: { date: { gte: from, lte: to }, ...(sp.get("worker") ? { workerId: sp.get("worker")! } : {}), ...(sp.get("job") ? { projectId: sp.get("job")! } : {}), ...(sp.get("q")?.trim() ? timeSearchWhere(sp.get("q")!.trim()) : {}) },
+    where: { date: { gte: from, lte: to }, ...(sp.getAll("worker").filter(Boolean).length ? { workerId: { in: sp.getAll("worker").filter(Boolean) } } : {}), ...(sp.getAll("job").filter(Boolean).length ? { projectId: { in: sp.getAll("job").filter(Boolean) } } : {}), ...(sp.get("q")?.trim() ? timeSearchWhere(sp.get("q")!.trim()) : {}) },
     include: { worker: true, project: true },
     orderBy: [{ date: "asc" }, { worker: { name: "asc" } }],
   });

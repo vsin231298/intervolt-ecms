@@ -3,7 +3,7 @@ import { can } from "@/lib/rbac";
 import { prisma } from "@/lib/db";
 import { addDays, isoDate, parseDate, today } from "@/lib/dates";
 import { money, qty, sum } from "@/lib/money";
-import { workerOptions } from "@/lib/lookups";
+import { timeSearchWhere } from "@/lib/lookups";
 import { Card, Drawer, Empty, Field, Options, PageHeader, Stat } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { TimeEntries } from "@/components/TimeEntries";
@@ -12,7 +12,9 @@ import { crewFlags } from "@/services/labour";
 import Link from "next/link";
 import { fmtDate, fmtDateTime } from "@/lib/dates";
 
-export default async function TimesheetsPage({ searchParams }: { searchParams: Promise<{ week?: string; from?: string; to?: string; worker?: string; job?: string; filter?: string }> }) {
+const LIMIT = 3000;
+
+export default async function TimesheetsPage({ searchParams }: { searchParams: Promise<{ week?: string; from?: string; to?: string; worker?: string; job?: string; filter?: string; q?: string }> }) {
   const user = await requireUser();
   const r = user.role;
   if (!can(r, "time.manage") && !can(r, "time.submit") && !can(r, "time.view")) {
@@ -33,20 +35,25 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
   const to = weekStart ? addDays(weekStart, 6) : parseDate(sp.to ?? "") ?? t0;
   const wk = weekStart ?? thisWeek;
   const qs = (o: Record<string, string | undefined>) => "/timesheets?" + new URLSearchParams(Object.entries(o).filter(([, v]) => v) as [string, string][]).toString();
-  const weekHref = (w: Date) => qs({ week: isoDate(w), worker: sp.worker, job: sp.job, filter: sp.filter });
+  const weekHref = (w: Date) => qs({ week: isoDate(w), worker: sp.worker, job: sp.job, filter: sp.filter, q: sp.q });
   const short = (dt: Date) => dt.toLocaleDateString("en-CA", { month: "short", day: "numeric", timeZone: "UTC" });
   const pendingOnly = sp.filter === "pending";
+  const q = (sp.q ?? "").trim();
+  const keep = { worker: sp.worker, job: sp.job, filter: sp.filter, q: q || undefined };
   const [entries, workers, jobs, openClocks] = await Promise.all([
     prisma.timeEntry.findMany({
-      where: { date: { gte: from, lte: to }, ...(sp.worker ? { workerId: sp.worker } : {}), ...(sp.job ? { projectId: sp.job } : {}), ...(pendingOnly ? { approvedAt: null } : {}) },
-      include: { worker: true, project: { select: { id: true, number: true, name: true } } },
+      where: { date: { gte: from, lte: to }, ...(sp.worker ? { workerId: sp.worker } : {}), ...(sp.job ? { projectId: sp.job } : {}), ...(pendingOnly ? { approvedAt: null } : {}), ...(q ? timeSearchWhere(q) : {}) },
+      include: { worker: true, project: { select: { id: true, number: true, name: true, location: true } } },
       orderBy: [{ date: "desc" }, { worker: { name: "asc" } }],
-      take: 1000,
+      take: LIMIT + 1,
     }),
-    workerOptions(),
+    // Everyone who has ever worked here, so past employees can be looked up too.
+    prisma.worker.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }], select: { id: true, name: true, trade: true, active: true } }).then((ws) => ws.map((w) => ({ value: w.id, label: `${w.name}${w.active ? ` — ${w.trade}` : " (left)"}`, active: w.active }))),
     prisma.project.findMany({ where: { stage: { notIn: ["OPPORTUNITY", "UNDER_REVIEW", "ESTIMATING", "QUOTING", "READY_TO_SUBMIT", "SUBMITTED"] } }, orderBy: { number: "desc" }, select: { id: true, number: true, name: true, stage: true } }),
     prisma.clockEntry.findMany({ where: { clockOutAt: null }, include: { worker: true, project: true }, orderBy: { clockInAt: "asc" } }),
   ]);
+  const capped = entries.length > LIMIT;
+  if (capped) entries.length = LIMIT;
   const flags = can(r, "time.manage") ? await crewFlags(from, to) : [];
   const showCost = can(r, "financials.view");
   const canManage = can(r, "time.manage");
@@ -63,6 +70,16 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
   }
   const people = [...byWorker.values()].sort((a, b) => a.name.localeCompare(b.name));
   const ot = sum(entries.map((e) => e.overtimeHours));
+  // Hours by job: where the work was and who did it.
+  const byJob = new Map<string, { id: string; label: string; location: string; people: Map<string, number>; hours: number; first: Date; last: Date }>();
+  for (const e of entries) {
+    const j = byJob.get(e.projectId) ?? { id: e.projectId, label: `${e.project.number} ${e.project.name}`, location: e.project.location ?? "", people: new Map(), hours: 0, first: e.date, last: e.date };
+    const h = Number(e.regularHours) + Number(e.overtimeHours);
+    j.hours += h; j.people.set(e.worker.name, (j.people.get(e.worker.name) ?? 0) + h);
+    if (e.date < j.first) j.first = e.date; if (e.date > j.last) j.last = e.date;
+    byJob.set(e.projectId, j);
+  }
+  const jobRows = [...byJob.values()].sort((a, b) => b.last.getTime() - a.last.getTime());
 
   return (
     <div className="space-y-6">
@@ -70,7 +87,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
         <Drawer label="Add missed entry" className="btn btn-primary" wide>
           <ActionForm action={addTimeAction} className="grid gap-3 sm:grid-cols-3">
             <Field label="Job *" className="sm:col-span-3"><select name="projectId" required className="input"><Options items={jobs.filter((j) => j.stage !== "CLOSED").map((j) => ({ value: j.id, label: `${j.number} ${j.name}` }))} empty="Choose…" /></select></Field>
-            <Field label="Employee *"><select name="workerId" required className="input"><Options items={workers} empty="Choose…" /></select></Field>
+            <Field label="Employee *"><select name="workerId" required className="input"><Options items={workers.filter((w) => w.active)} empty="Choose…" /></select></Field>
             <Field label="Date *"><input type="date" name="date" required defaultValue={isoDate(t0)} className="input" /></Field>
             <Field label="Cost code"><input name="costCode" className="input" /></Field>
             <Field label="Regular hours *"><input name="regularHours" required defaultValue="8" className="input" /></Field>
@@ -93,10 +110,14 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
         <Field label="From"><input type="date" name="from" defaultValue={isoDate(from)} className="input" /></Field>
         <Field label="To"><input type="date" name="to" defaultValue={isoDate(to)} className="input" /></Field>
         <Field label="Employee"><select name="worker" defaultValue={sp.worker ?? ""} className="input w-48"><Options items={workers} empty="All" /></select></Field>
+        <Field label="Search"><input name="q" defaultValue={q} placeholder="Employee, job, address, client, notes…" className="input w-72" /></Field>
         <Field label="Job"><select name="job" defaultValue={sp.job ?? ""} className="input w-56"><Options items={jobs.map((j) => ({ value: j.id, label: `${j.number} ${j.name}` }))} empty="All" /></select></Field>
         <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="filter" value="pending" defaultChecked={pendingOnly} /> Pending approval only</label>
         <button className="btn btn-secondary">Apply</button>
-        <a className="btn btn-ghost" href={`/api/export/timesheets?from=${isoDate(from)}&to=${isoDate(to)}${sp.worker ? `&worker=${sp.worker}` : ""}${sp.job ? `&job=${sp.job}` : ""}`}>Export Excel</a>
+        <Link className="btn btn-ghost" href={qs({ from: isoDate(addDays(t0, -364)), to: isoDate(t0), ...keep })}>Last 12 months</Link>
+        <Link className="btn btn-ghost" href={qs({ from: "2000-01-01", to: isoDate(t0), ...keep })}>All time</Link>
+        {sp.worker || sp.job || q || pendingOnly ? <Link className="btn btn-ghost" href={qs({ from: weekStart ? undefined : isoDate(from), to: weekStart ? undefined : isoDate(to), week: weekStart ? isoDate(weekStart) : undefined })}>Clear filters</Link> : null}
+        <a className="btn btn-ghost" href={`/api/export/timesheets?${new URLSearchParams(Object.entries({ from: isoDate(from), to: isoDate(to), worker: sp.worker, job: sp.job, q: q || undefined }).filter(([, v]) => v) as [string, string][]).toString()}`}>Export Excel</a>
       </form>
 
       <div className="grid gap-4 sm:grid-cols-4">
@@ -126,6 +147,25 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
         )}
         {sp.worker ? <p className="mt-2 text-sm"><Link className="link" href={qs({ week: weekStart ? isoDate(weekStart) : undefined, from: weekStart ? undefined : isoDate(from), to: weekStart ? undefined : isoDate(to) })}>Show everyone</Link></p> : null}
       </Card>
+
+      {jobRows.length ? (
+        <Card title={`Hours by job (${jobRows.length})`}>
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead><tr><th>Job</th><th>Location</th><th>Who worked</th><th>Dates</th><th className="num">Hours</th></tr></thead>
+              <tbody>{jobRows.map((j) => (
+                <tr key={j.id}>
+                  <td><Link className="link font-medium" href={`/jobs/${j.id}`}>{j.label}</Link></td>
+                  <td className="text-slate-600">{j.location || "—"}</td>
+                  <td className="text-sm">{[...j.people.entries()].sort((a, b) => b[1] - a[1]).map(([n, h]) => `${n} (${qty(h)})`).join(", ")}</td>
+                  <td className="whitespace-nowrap text-xs">{isoDate(j.first) === isoDate(j.last) ? fmtDate(j.first) : `${fmtDate(j.first)} – ${fmtDate(j.last)}`}</td>
+                  <td className="num font-semibold">{qty(j.hours)}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </Card>
+      ) : null}
 
       {flags.length ? (
         <Card title={`Service call crews to check (${flags.length})`}>
@@ -158,6 +198,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
         </Card>
       ) : null}
 
+      {capped ? <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">Showing the newest {LIMIT.toLocaleString()} entries only, so totals are partial. Narrow the dates or search, or use Export Excel for everything.</p> : null}
       <Card title="Time entries">
         {entries.length === 0 ? <Empty>No entries for this selection.</Empty> : <TimeEntries rows={entries} canManage={canManage} showCost={showCost} showProject formId="approve-timesheets" />}
       </Card>

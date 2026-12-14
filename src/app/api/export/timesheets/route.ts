@@ -4,6 +4,7 @@ import { can } from "@/lib/rbac";
 import { prisma } from "@/lib/db";
 import { addDays, parseDate, today } from "@/lib/dates";
 import { fileResponse, toXlsx } from "@/lib/exporting";
+import { timeSearchWhere } from "@/lib/lookups";
 
 export async function GET(req: Request) {
   const user = await currentUser();
@@ -13,18 +14,18 @@ export async function GET(req: Request) {
   const from = parseDate(sp.get("from") ?? "") ?? addDays(today(), -13);
   const to = parseDate(sp.get("to") ?? "") ?? today();
   const entries = await prisma.timeEntry.findMany({
-    where: { date: { gte: from, lte: to }, ...(sp.get("worker") ? { workerId: sp.get("worker")! } : {}), ...(sp.get("job") ? { projectId: sp.get("job")! } : {}) },
+    where: { date: { gte: from, lte: to }, ...(sp.get("worker") ? { workerId: sp.get("worker")! } : {}), ...(sp.get("job") ? { projectId: sp.get("job")! } : {}), ...(sp.get("q")?.trim() ? timeSearchWhere(sp.get("q")!.trim()) : {}) },
     include: { worker: true, project: true },
     orderBy: [{ date: "asc" }, { worker: { name: "asc" } }],
   });
   const showCost = can(user.role, "financials.view");
   const columns = [
-    { key: "date", label: "Date" }, { key: "worker", label: "Employee" }, { key: "wo", label: "WO #" }, { key: "job", label: "Job" },
+    { key: "date", label: "Date" }, { key: "worker", label: "Employee" }, { key: "wo", label: "WO #" }, { key: "job", label: "Job" }, { key: "location", label: "Location" },
     { key: "reg", label: "Regular h", num: true }, { key: "ot", label: "Overtime h", num: true },
     ...(showCost ? [{ key: "cost", label: "Cost", money: true }] : []),
     { key: "costCode", label: "Cost code" }, { key: "source", label: "Source" }, { key: "approved", label: "Approved" }, { key: "description", label: "Description" },
   ];
-  const rows = entries.map((e) => ({ date: e.date, worker: e.worker.name, wo: e.project.number, job: e.project.name, reg: Number(e.regularHours), ot: Number(e.overtimeHours), cost: Number(e.cost), costCode: e.costCode ?? "", source: e.source.toLowerCase(), approved: e.approvedAt ? "yes" : "no", description: e.description ?? "" }));
+  const rows = entries.map((e) => ({ date: e.date, worker: e.worker.name, wo: e.project.number, job: e.project.name, location: e.project.location ?? "", reg: Number(e.regularHours), ot: Number(e.overtimeHours), cost: Number(e.cost), costCode: e.costCode ?? "", source: e.source.toLowerCase(), approved: e.approvedAt ? "yes" : "no", description: e.description ?? "" }));
   const totals = { reg: rows.reduce((s, r) => s + r.reg, 0), ot: rows.reduce((s, r) => s + r.ot, 0), ...(showCost ? { cost: rows.reduce((s, r) => s + r.cost, 0) } : {}) };
   const range = `${from.toISOString().slice(0, 10)} to ${to.toISOString().slice(0, 10)}`;
   const buf = await toXlsx([{ name: "Timesheets", title: `Timesheets ${range}`, columns, rows, totals }]);

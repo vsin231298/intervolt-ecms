@@ -8,12 +8,55 @@ import * as admin from "@/services/admin";
 import { runScheduledJobs } from "@/services/automation";
 import { requirePerm } from "@/lib/actor";
 import { parseLatLng } from "@/lib/geo";
+import { currentPublicLink } from "@/lib/publicLink";
+import { headers } from "next/headers";
+import { INVITE_DAYS } from "@/lib/inviteLinks";
+import { sendEmail } from "@/lib/messaging";
 
 export async function saveUserAction(_p: ActionState, fd: FormData) {
   return run(fd, async (actor, d) => {
     await admin.saveUser(actor, str(d.userId) || null, admin.userSchema.parse({ ...d, active: d.userId ? zBool.parse(d.active ?? "") : true }));
     return d.userId ? "User saved." : "User created. Share the temporary password with them securely.";
   });
+}
+
+export async function deletePersonAction(_p: ActionState, fd: FormData) {
+  return run(fd, async (actor, d) => {
+    const r = await admin.deletePerson(actor, { userId: str(d.userId) || null, workerId: str(d.workerId) || null, confirm: str(d.confirm) });
+    return { message: r.keptProfile ? `${r.name}: login deleted. Their past hours stay under an inactive employee profile.` : `${r.name} deleted.`, redirectTo: str(d.back) || undefined };
+  });
+}
+
+/** Email a set-your-own-password link. The message is JSON for InviteForm: the text, phone and whether the email went. */
+async function deliver(user: { name: string; email: string }, token: string, phone: string | null, fresh: boolean) {
+  const base = (await currentPublicLink()) ?? process.env.APP_URL ?? (await origin());
+  const link = `${base.replace(/\/$/, "")}/join/${token}`;
+  const first = user.name.split(" ")[0];
+  const text = fresh
+    ? `Hi ${first}, you're invited to the Intervolt app. Open this link on your phone to create your password: ${link}\nYour login email is ${user.email}. The link works once and expires in ${INVITE_DAYS} days.`
+    : `Hi ${first}, here is a link to set a new password for the Intervolt app: ${link}\nYour login email is ${user.email}. The link works once and expires in ${INVITE_DAYS} days.`;
+  const email = await sendEmail(user.email, fresh ? "Your Intervolt app invite" : "Set your Intervolt app password", text);
+  return JSON.stringify({ text, phone, email });
+}
+
+export async function inviteWorkerAction(_p: ActionState, fd: FormData) {
+  return run(fd, async (actor, d) => {
+    const r = await admin.inviteWorker(actor, admin.inviteSchema.parse(d));
+    return deliver(r.user, r.token, r.phone, true);
+  });
+}
+
+export async function passwordLinkAction(_p: ActionState, fd: FormData) {
+  return run(fd, async (actor, d) => {
+    const r = await admin.passwordLink(actor, str(d.userId));
+    return deliver(r.user, r.token, r.phone, false);
+  });
+}
+
+async function origin() {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
+  return host ? `${h.get("x-forwarded-proto") ?? "https"}://${host}` : "";
 }
 
 export async function saveSettingsAction(_p: ActionState, fd: FormData) {

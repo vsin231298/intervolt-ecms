@@ -5,7 +5,9 @@ import { fmtDateTime } from "@/lib/dates";
 import { ASSIGNABLE_ROLES, ROLE_LABELS, isOldRole } from "@/lib/rbac";
 import { Badge, Card, Drawer, Field, PageHeader } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/ActionForm";
-import { saveUserAction } from "@/app/actions/admin";
+import { inviteWorkerAction, passwordLinkAction, saveUserAction } from "@/app/actions/admin";
+import { InviteForm, PasswordLinkForm } from "@/components/InviteForm";
+import { DeletePerson } from "@/components/DeletePerson";
 
 const ROLE_HELP: Record<(typeof ASSIGNABLE_ROLES)[number], string> = {
   ADMIN: "Everything, including users and passwords, settings and the audit log",
@@ -32,7 +34,15 @@ function UserForm({ u }: { u?: U }) {
 
 export default async function UsersPage() {
   await requireUser("admin.users");
-  const users = await prisma.user.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }], include: { worker: true } });
+  const users = await prisma.user.findMany({ where: { email: { not: { endsWith: "@removed.invalid" } } }, orderBy: [{ active: "desc" }, { name: "asc" }], include: { worker: true } });
+  // Employees with no login yet (plus anyone invited in the last 30 minutes, so the invite message stays on screen).
+  const recent = new Date(Date.now() - 30 * 60 * 1000);
+  const noLogin = await prisma.worker.findMany({
+    where: { OR: [{ userId: null }, { user: { createdAt: { gte: recent } } }] },
+    orderBy: [{ active: "desc" }, { name: "asc" }],
+    include: { user: { select: { email: true } }, _count: { select: { timeEntries: true } } },
+  });
+  const roles = ASSIGNABLE_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }));
   const old = users.filter((u) => u.active && isOldRole(u.role)).length;
   return (
     <div className="space-y-6">
@@ -50,9 +60,28 @@ export default async function UsersPage() {
                 <td className="text-xs">{u.worker ? u.worker.name : u.role === "ELECTRICIAN" ? <span className="text-amber-700">Not linked: link it in Employees</span> : "—"}</td>
                 <td className="text-xs">{fmtDateTime(u.lastLoginAt)}</td>
                 <td>{u.active ? <Badge tone="green">Active</Badge> : <Badge>Disabled</Badge>}</td>
-                <td><Drawer label="Edit" className="btn btn-ghost btn-sm" wide><UserForm u={u} /></Drawer></td>
+                <td><Drawer label="Edit" className="btn btn-ghost btn-sm" wide><UserForm u={u} />{u.active ? <div className="mt-4"><PasswordLinkForm action={passwordLinkAction} userId={u.id} name={u.name} email={u.email} /></div> : null}<div className="mt-4"><DeletePerson name={u.name} userId={u.id} /></div></Drawer></td>
               </tr>
             ))}
+          </tbody>
+        </table>
+      </Card>
+      <Card title={`Employees without a login (${noLogin.filter((w) => !w.userId).length})`} bodyClass="overflow-x-auto">
+        <p className="px-4 pt-3 text-sm text-slate-600">Give someone the field app: Invite creates their login, links it to their employee profile and makes them active. They get a link by email (and you can text it) to create their own password.</p>
+        <table className="table">
+          <thead><tr><th>Name</th><th>Trade</th><th>Phone</th><th>Past entries</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            {noLogin.map((w) => (
+              <tr key={w.id} className={w.active || w.userId ? "" : "text-slate-500"}>
+                <td className="font-medium">{w.name}</td>
+                <td className="text-xs">{w.trade}</td>
+                <td className="text-xs">{w.phone ?? "—"}</td>
+                <td className="text-xs">{w._count.timeEntries}</td>
+                <td>{w.user ? <Badge tone="green">Invited · {w.user.email}</Badge> : w.active ? <Badge tone="green">Active</Badge> : <Badge>Inactive</Badge>}</td>
+                <td><Drawer label="Invite" className="btn btn-ghost btn-sm" wide><InviteForm action={inviteWorkerAction} workerId={w.id} name={w.name} phone={w.phone} roles={roles} invited={!!w.user} /></Drawer></td>
+              </tr>
+            ))}
+            {noLogin.length === 0 ? <tr><td colSpan={6} className="text-sm text-slate-500">Every employee has a login.</td></tr> : null}
           </tbody>
         </table>
       </Card>

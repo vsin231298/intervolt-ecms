@@ -1,9 +1,9 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { login, logout } from "@/lib/auth";
+import { acceptInvite, hashPassword, login, logout } from "@/lib/auth";
 import { run, type ActionState } from "@/lib/action";
-import { changeOwnPassword } from "@/services/admin";
+import { changeOwnPassword, passwordRule } from "@/services/admin";
 import { str } from "@/lib/action";
 
 export async function loginAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
@@ -27,4 +27,15 @@ export async function changePasswordAction(_p: ActionState, fd: FormData) {
     await changeOwnPassword(actor, str(d.current), str(d.next));
     return "Password changed.";
   });
+}
+
+/** From a one-time invite link: set your own password, then go straight into the app. */
+export async function acceptInviteAction(_prev: ActionState, fd: FormData): Promise<ActionState> {
+  const password = str(fd.get("password"));
+  if (password !== str(fd.get("confirm"))) return { error: "The two passwords do not match." };
+  const ok = passwordRule.safeParse(password);
+  if (!ok.success) return { error: ok.error.issues[0]?.message ?? "Choose a stronger password." };
+  const res = await acceptInvite(str(fd.get("token")), await hashPassword(password));
+  if (!res) return { error: "This link has already been used or has expired. Ask the office for a new one." };
+  redirect(res.fieldOnly ? "/field" : "/dashboard");
 }

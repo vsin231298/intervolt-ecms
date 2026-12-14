@@ -10,6 +10,8 @@ import { ServiceCall } from "@/components/ServiceCall";
 import { assignedJobs, myWeek, myWorkOrderRequests, firstClockInToday, joinableServiceCalls, needsWorkOrder, pendingOfficeDropOff } from "@/services/labour";
 import { clockOutAction, doneAtOfficeAction, joinServiceCallAction, startServiceCallAction } from "@/app/actions/labour";
 import { getSetting } from "@/lib/settings";
+import { clockDay } from "@/services/clockStatus";
+import { ClockPill, PunchList, hoursText } from "@/components/ClockStatus";
 
 export default async function FieldHome() {
   const user = await requireUser("field.use");
@@ -23,6 +25,7 @@ export default async function FieldHome() {
   const firstToday = worker && !open ? await firstClockInToday(worker.id) : false;
   const dropOff = worker && !open ? await pendingOfficeDropOff(worker.id) : null;
   const requests = await myWorkOrderRequests(user.id);
+  const myDay = worker ? (await clockDay({ workerId: worker.id }))[0] ?? null : null;
   const todays = jobs.filter((j) => j.today);
   const others = jobs.filter((j) => !j.today);
   return (
@@ -33,14 +36,21 @@ export default async function FieldHome() {
       </div>
       {!worker ? <Notice tone="amber">Login not linked to an employee. Call office.</Notice> : null}
       {open ? (
-        <div className="card space-y-3 border-emerald-300 p-4">
+        <div className="card space-y-3 border-2 border-emerald-500 bg-emerald-50 p-4">
+          <ClockPill on big />
           <div className="text-sm">Clocked in on <Link className="link font-semibold" href={`/field/${open.projectId}`}>{open.project.name}</Link> since {fmtDateTime(open.clockInAt)}</div>
           {woMissing
             ? <Link href={`/field/${open.projectId}#clock`} className="btn w-full bg-amber-500 py-4 text-lg text-white hover:bg-amber-600">Fill work order</Link>
             : <ClockForm action={clockOutAction} label="Clock out" tone="out" />}
         </div>
       ) : worker && !dropOff ? (
-        <div className="card p-4"><div className="text-xs text-slate-500">Current status</div><div className="text-lg font-semibold">Clocked out</div><div className="text-sm text-slate-600">{todays.length ? "Tap today's job below to clock in." : "Not scheduled today."}</div></div>
+        <div className="card space-y-2 border-2 border-red-500 bg-red-50 p-4"><ClockPill on={false} big /><div className="text-sm text-slate-600">{todays.length ? "Tap today's job below to clock in." : "Not scheduled today."}</div></div>
+      ) : null}
+      {myDay ? (
+        <div className="card p-4">
+          <div className="mb-2 flex items-center justify-between text-sm"><span className="font-semibold">Today: {myDay.punches.length === 1 ? "clocked in 1 time" : `clocked in ${myDay.punches.length} times`}</span><span className="text-slate-600">{hoursText(myDay.hours)}</span></div>
+          <PunchList row={myDay} showJob />
+        </div>
       ) : null}
       {dropOff ? (
         <div className="card space-y-3 border-amber-300 p-4">

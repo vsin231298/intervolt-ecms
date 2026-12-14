@@ -11,7 +11,9 @@ import { MultiPick } from "@/components/MultiPick";
 import { addTimeAction, officeClockOutAction } from "@/app/actions/labour";
 import { crewFlags } from "@/services/labour";
 import Link from "next/link";
-import { fmtDate, fmtDateTime } from "@/lib/dates";
+import { fmtDate } from "@/lib/dates";
+import { clockDay } from "@/services/clockStatus";
+import { ClockPill, PunchList, hoursText } from "@/components/ClockStatus";
 
 const LIMIT = 3000;
 
@@ -54,8 +56,11 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
     // Everyone who has ever worked here, so past employees can be looked up too.
     prisma.worker.findMany({ orderBy: [{ active: "desc" }, { name: "asc" }], select: { id: true, name: true, trade: true, active: true } }).then((ws) => ws.map((w) => ({ value: w.id, label: `${w.name}${w.active ? ` — ${w.trade}` : " (left)"}`, active: w.active }))),
     prisma.project.findMany({ where: { stage: { notIn: ["OPPORTUNITY", "UNDER_REVIEW", "ESTIMATING", "QUOTING", "READY_TO_SUBMIT", "SUBMITTED"] } }, orderBy: { number: "desc" }, select: { id: true, number: true, name: true, stage: true } }),
-    prisma.clockEntry.findMany({ where: { clockOutAt: null }, include: { worker: true, project: true }, orderBy: { clockInAt: "asc" } }),
+    clockDay(),
   ]);
+  // Active employees with an app login who haven't clocked in today.
+  const notIn = await prisma.worker.findMany({ where: { active: true, userId: { not: null }, id: { notIn: openClocks.map((c) => c.workerId) } }, select: { name: true }, orderBy: { name: "asc" } });
+  const onNow = openClocks.filter((c) => c.on).length;
   const capped = entries.length > LIMIT;
   if (capped) entries.length = LIMIT;
   const flags = can(r, "time.manage") ? await crewFlags(from, to) : [];
@@ -101,6 +106,40 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
           </ActionForm>
         </Drawer>
       ) : undefined} />
+
+      <Card title={`Today's clock-ins: ${onNow} clocked in, ${openClocks.length - onNow} clocked out`}>
+        {openClocks.length === 0 ? <Empty>Nobody has clocked in today yet.</Empty> : (
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead><tr><th>Status</th><th>Employee</th><th>Job now / last</th><th className="num">Clock-ins today</th><th>Times</th><th className="num">Hours</th><th /></tr></thead>
+              <tbody>{openClocks.map((w) => {
+                const last = w.current ?? w.punches[w.punches.length - 1];
+                return (
+                  <tr key={w.workerId} className={w.on ? "bg-emerald-50/60" : "bg-red-50/40"}>
+                    <td><ClockPill on={w.on} /></td>
+                    <td className="font-medium">{w.name}</td>
+                    <td><Link className="link" href={`/jobs/${last.project.id}/labour`}>{last.project.number} {last.project.name}</Link></td>
+                    <td className="num text-base font-semibold">{w.punches.length}</td>
+                    <td><PunchList row={w} showJob={new Set(w.punches.map((p) => p.project.id)).size > 1} /></td>
+                    <td className="num">{hoursText(w.hours)}</td>
+                    <td>{w.current && can(r, "time.manage") ? (
+                      <Drawer label="Clock out for them" className="btn btn-ghost btn-sm">
+                        <ActionForm action={officeClockOutAction} className="space-y-3">
+                          <input type="hidden" name="id" value={w.current.id} />
+                          <p className="text-sm text-slate-600">Use this when someone left site without clocking out. It skips the site range check and is recorded in the audit trail.</p>
+                          <Field label="Clock-out time (blank = now)"><input type="datetime-local" name="at" className="input" /></Field>
+                          <Submit>Clock out {w.name}</Submit>
+                        </ActionForm>
+                      </Drawer>
+                    ) : null}</td>
+                  </tr>
+                );
+              })}</tbody>
+            </table>
+          </div>
+        )}
+        {notIn.length ? <p className="mt-3 text-sm text-slate-600"><span className="font-medium text-slate-700">Not clocked in today ({notIn.length}):</span> {notIn.map((w) => w.name).join(", ")}</p> : null}
+      </Card>
 
       <div className="card flex flex-wrap items-center gap-2 p-3">
         <Link className="btn btn-secondary px-4 py-2 text-lg" href={weekHref(addDays(wk, -7))} aria-label="Previous week">‹</Link>
@@ -177,26 +216,6 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
             <li key={i} className="flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-amber-900">
               <span className="whitespace-nowrap font-semibold">{f.kind === "NO_HOURS" ? "Co-worker, no hours" : "Co-worker stayed late"}:</span>
               <span>{f.text} <Link href={`/jobs/${f.projectId}/labour`} className="link">Open job</Link></span>
-            </li>
-          ))}</ul>
-        </Card>
-      ) : null}
-
-      {openClocks.length ? (
-        <Card title="Currently clocked in">
-          <ul className="space-y-2 text-sm">{openClocks.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center justify-between gap-2">
-              <span><b>{c.worker.name}</b> on {c.project.number} {c.project.name} since {fmtDateTime(c.clockInAt)}</span>
-              {can(r, "time.manage") ? (
-                <Drawer label="Clock out for them" className="btn btn-ghost btn-sm">
-                  <ActionForm action={officeClockOutAction} className="space-y-3">
-                    <input type="hidden" name="id" value={c.id} />
-                    <p className="text-sm text-slate-600">Use this when someone left site without clocking out. It skips the site range check and is recorded in the audit trail.</p>
-                    <Field label="Clock-out time (blank = now)"><input type="datetime-local" name="at" className="input" /></Field>
-                    <Submit>Clock out {c.worker.name}</Submit>
-                  </ActionForm>
-                </Drawer>
-              ) : null}
             </li>
           ))}</ul>
         </Card>

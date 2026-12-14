@@ -1,3 +1,5 @@
+import { ClockPill } from "@/components/ClockStatus";
+import { clockTime } from "@/services/clockStatus";
 import { requireUser } from "@/lib/auth";
 import { can } from "@/lib/rbac";
 import { prisma } from "@/lib/db";
@@ -48,7 +50,7 @@ export default async function LabourPage({ params }: { params: Promise<{ id: str
 
       {openClocks.length ? (
         <Card title="Clocked in now">
-          <ul className="text-sm">{openClocks.map((c) => <li key={c.id}>{c.worker.name} since {c.clockInAt.toLocaleTimeString("en-CA", { hour: "2-digit", minute: "2-digit", timeZone: "America/Toronto" })}</li>)}</ul>
+          <ul className="space-y-1.5 text-sm">{openClocks.map((c) => <li key={c.id} className="flex items-center gap-2"><ClockPill on /> <b>{c.worker.name}</b> since {clockTime(c.clockInAt)}</li>)}</ul>
         </Card>
       ) : null}
 

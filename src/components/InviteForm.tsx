@@ -71,3 +71,23 @@ export function PasswordLinkForm({ action, userId, name, email }: { action: Acti
     </form>
   );
 }
+
+/** Add a login (e.g. office staff) without choosing a password for them: they get a link to create their own. */
+export function NewUserForm({ action, roles }: { action: Action; roles: { value: string; label: string }[] }) {
+  const [state, formAction] = useActionState(action, {} as ActionState);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const result = parse(state);
+  if (result) return <SendLink result={result} to={email} name={name.split(" ")[0] || "them"} lead="User created." />;
+  return (
+    <form action={formAction} className="grid gap-3 sm:grid-cols-2">
+      <label className="text-sm">Name *<input name="name" required value={name} onChange={(e) => setName(e.target.value)} className="input mt-1" /></label>
+      <label className="text-sm">Email (login) *<input type="email" name="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="input mt-1" /></label>
+      <label className="text-sm">Role *<select name="role" defaultValue="ELECTRICIAN" className="input mt-1">{roles.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select></label>
+      <label className="text-sm">Mobile number<input name="phone" className="input mt-1" placeholder="416-555-0101" /></label>
+      <p className="sm:col-span-2 text-xs text-slate-500">They get a link to create their own password. For field staff, use Invite in &quot;Employees without a login&quot; below so the login is linked to their employee profile.</p>
+      {state.error ? <p role="alert" className="sm:col-span-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p> : null}
+      <div className="sm:col-span-2"><Submit pendingText="Creating…">Create user and send link</Submit></div>
+    </form>
+  );
+}

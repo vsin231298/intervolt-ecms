@@ -12,6 +12,8 @@ import { currentPublicLink } from "@/lib/publicLink";
 import { headers } from "next/headers";
 import { INVITE_DAYS } from "@/lib/inviteLinks";
 import { sendEmail } from "@/lib/messaging";
+import { getSetting } from "@/lib/settings";
+import { brandedEmail, logoAttachment } from "@/lib/emailTemplate";
 
 export async function saveUserAction(_p: ActionState, fd: FormData) {
   return run(fd, async (actor, d) => {
@@ -31,11 +33,16 @@ export async function deletePersonAction(_p: ActionState, fd: FormData) {
 async function deliver(user: { name: string; email: string }, token: string, phone: string | null, fresh: boolean) {
   const base = (await currentPublicLink()) ?? process.env.APP_URL ?? (await origin());
   const link = `${base.replace(/\/$/, "")}/join/${token}`;
-  const first = user.name.split(" ")[0];
-  const text = fresh
-    ? `Hi ${first}, you're invited to the Intervolt app. Open this link on your phone to create your password: ${link}\nYour login email is ${user.email}. The link works once and expires in ${INVITE_DAYS} days.`
-    : `Hi ${first}, here is a link to set a new password for the Intervolt app: ${link}\nYour login email is ${user.email}. The link works once and expires in ${INVITE_DAYS} days.`;
-  const email = await sendEmail(user.email, fresh ? "Your Intervolt app invite" : "Set your Intervolt app password", text);
+  const [company, address, phoneNo, companyEmail, template, subject] = await Promise.all([
+    getSetting("company.name"), getSetting("company.address"), getSetting("company.phone"), getSetting("company.email"),
+    getSetting(fresh ? "invite.message" : "invite.resetMessage"), getSetting("invite.subject"),
+  ]);
+  const text = fillInvite(String(template), { first: user.name.split(" ")[0], name: user.name, email: user.email, link, days: String(INVITE_DAYS), company: String(company) });
+  const html = brandedEmail({
+    heading: fresh ? `Welcome to ${company}` : "Set your password", text, link, button: fresh ? "Create your password" : "Set a new password",
+    company: { name: String(company), address: String(address), phone: String(phoneNo), email: String(companyEmail) },
+  });
+  const email = await sendEmail(user.email, fresh ? String(subject) : `Set your ${company} app password`, text, { html, attachments: [logoAttachment()] });
   return JSON.stringify({ text, phone, email });
 }
 
@@ -46,11 +53,26 @@ export async function inviteWorkerAction(_p: ActionState, fd: FormData) {
   });
 }
 
+/** New user without a password: they get a one-time link to create their own. */
+export async function addUserAction(_p: ActionState, fd: FormData) {
+  return run(fd, async (actor, d) => {
+    const u = await admin.saveUser(actor, null, admin.userSchema.parse({ ...d, password: "", active: true }));
+    const r = await admin.passwordLink(actor, u.id);
+    return deliver(r.user, r.token, r.phone, true);
+  });
+}
+
 export async function passwordLinkAction(_p: ActionState, fd: FormData) {
   return run(fd, async (actor, d) => {
     const r = await admin.passwordLink(actor, str(d.userId));
     return deliver(r.user, r.token, r.phone, false);
   });
+}
+
+/** Put the person's details into the invite wording; the link is always included. */
+function fillInvite(template: string, v: Record<string, string>) {
+  const text = template.replace(/\{(\w+)\}/g, (m, k: string) => (k in v ? v[k] : m)).trim();
+  return text.includes(v.link) ? text : `${text}\n${v.link}`;
 }
 
 async function origin() {

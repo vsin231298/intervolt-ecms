@@ -5,7 +5,7 @@ import { ActionForm, Submit } from "@/components/ActionForm";
 import { officeLocationAction, runJobsNowAction, saveSettingsAction } from "@/app/actions/admin";
 import { SitePinInput } from "@/components/SitePin";
 
-const GROUPS: { title: string; note?: string; keys: { key: SettingKey; label: string; hint?: string }[] }[] = [
+const GROUPS: { title: string; note?: string; keys: { key: SettingKey; label: string; hint?: string; multiline?: boolean }[] }[] = [
   { title: "Company", keys: [
     { key: "company.name", label: "Company name" }, { key: "company.address", label: "Address (shown on invoices, POs)" },
     { key: "company.phone", label: "Phone" }, { key: "company.email", label: "Email" }, { key: "company.hstNumber", label: "HST registration #" },
@@ -28,6 +28,11 @@ const GROUPS: { title: string; note?: string; keys: { key: SettingKey; label: st
     { key: "field.requireWorkOrderBeforeClockOut", label: "Service calls: work order form must be filled in before clock out", hint: "Applies to service work orders; the office can still clock someone out from Timesheets" },
     { key: "field.helperLateFlagMinutes", label: "Flag a co-worker who stays clocked in this many minutes after the journeyman leaves", hint: "Shown on Timesheets for the office to check; hours are not changed" },
     { key: "field.allowServiceCalls", label: "Let field staff start a service call from the phone", hint: "Creates a service work order pinned where they stand and clocks them in; the office is notified" },
+  ] },
+  { title: "Invites", note: "Wording of the invite sent to new users by email and text. These words are replaced: {first} first name, {name} full name, {email} their login email, {link} the set-password link, {days} days the link works, {company} company name. If you leave out {link}, it is added at the end.", keys: [
+    { key: "invite.subject", label: "Email subject" },
+    { key: "invite.message", label: "Invite message", multiline: true },
+    { key: "invite.resetMessage", label: "New-password link message", hint: "Sent with \"Send set-password link\" (lost invite or forgotten password)", multiline: true },
   ] },
   { title: "Procurement", keys: [
     { key: "procurement.blockDeliveryUntilDrawingsApproved", label: "Hold deliveries until supplier shop drawings are approved" },
@@ -53,13 +58,14 @@ const GROUPS: { title: string; note?: string; keys: { key: SettingKey; label: st
 export default async function SettingsPage() {
   await requireUser("admin.settings");
   const values = await getAllSettings();
-  const input = (key: SettingKey) => {
+  const input = (key: SettingKey, multiline?: boolean) => {
     const def = SETTING_DEFAULTS[key] as unknown;
     const v = values[key];
     const name = `s__${key}`;
     if (typeof def === "boolean") return <><input type="hidden" name={`${name}__present`} value="1" /><input type="checkbox" name={name} defaultChecked={Boolean(v)} className="h-4 w-4" /></>;
     if (Array.isArray(def) && (def.length === 0 || typeof def[0] !== "object")) return <textarea name={name} rows={Math.min(10, (v as unknown[]).length + 1)} defaultValue={(v as unknown[]).join("\n")} className="input font-mono text-xs" />;
     if (Array.isArray(def)) return <textarea name={name} rows={10} defaultValue={JSON.stringify(v, null, 2)} className="input font-mono text-xs" spellCheck={false} />;
+    if (multiline) return <textarea name={name} rows={6} defaultValue={String(v ?? "")} className="input text-sm" />;
     return <input name={name} defaultValue={String(v ?? "")} inputMode={typeof def === "number" ? "decimal" : undefined} className="input" />;
   };
   return (
@@ -82,11 +88,11 @@ export default async function SettingsPage() {
             <div className="grid gap-4 md:grid-cols-2">
               {g.keys.map((k) => {
                 const isBool = typeof SETTING_DEFAULTS[k.key] === "boolean";
-                const wide = Array.isArray(SETTING_DEFAULTS[k.key]);
+                const wide = Array.isArray(SETTING_DEFAULTS[k.key]) || !!k.multiline;
                 return isBool ? (
                   <label key={k.key} className="flex items-center gap-2 text-sm md:col-span-2">{input(k.key)} {k.label}</label>
                 ) : (
-                  <Field key={k.key} label={k.label} hint={k.hint} className={wide ? "md:col-span-2" : ""}>{input(k.key)}</Field>
+                  <Field key={k.key} label={k.label} hint={k.hint} className={wide ? "md:col-span-2" : ""}>{input(k.key, k.multiline)}</Field>
                 );
               })}
             </div>

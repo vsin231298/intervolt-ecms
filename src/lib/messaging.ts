@@ -11,7 +11,7 @@ export type SendResult = { sent: boolean; error?: string };
 
 export const emailReady = () => !!(process.env.SMTP_HOST && process.env.SMTP_FROM);
 
-export async function sendEmail(to: string, subject: string, text: string): Promise<SendResult> {
+export async function sendEmail(to: string, subject: string, text: string, extra?: { html?: string; attachments?: { filename: string; path: string; cid: string }[] }): Promise<SendResult> {
   if (!emailReady()) return { sent: false, error: "Email is not set up" };
   try {
     const port = Number(process.env.SMTP_PORT || 587);
@@ -19,7 +19,7 @@ export async function sendEmail(to: string, subject: string, text: string): Prom
       host: process.env.SMTP_HOST, port, secure: port === 465,
       auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
     });
-    await t.sendMail({ from: process.env.SMTP_FROM, to, subject, text });
+    await t.sendMail({ from: process.env.SMTP_FROM, to, subject, text, ...extra });
     return { sent: true };
   } catch (e) {
     console.error("[email]", e);

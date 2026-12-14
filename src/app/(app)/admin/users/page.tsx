@@ -5,8 +5,8 @@ import { fmtDateTime } from "@/lib/dates";
 import { ASSIGNABLE_ROLES, ROLE_LABELS, isOldRole } from "@/lib/rbac";
 import { Badge, Card, Drawer, Field, PageHeader } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/ActionForm";
-import { inviteWorkerAction, passwordLinkAction, saveUserAction } from "@/app/actions/admin";
-import { InviteForm, PasswordLinkForm } from "@/components/InviteForm";
+import { addUserAction, inviteWorkerAction, passwordLinkAction, saveUserAction } from "@/app/actions/admin";
+import { InviteForm, NewUserForm, PasswordLinkForm } from "@/components/InviteForm";
 import { DeletePerson } from "@/components/DeletePerson";
 
 const ROLE_HELP: Record<(typeof ASSIGNABLE_ROLES)[number], string> = {
@@ -46,7 +46,7 @@ export default async function UsersPage() {
   const old = users.filter((u) => u.active && isOldRole(u.role)).length;
   return (
     <div className="space-y-6">
-      <PageHeader title="Users & Roles" actions={<Drawer label="Add user" className="btn btn-primary" wide><UserForm /></Drawer>} />
+      <PageHeader title="Users & Roles" actions={<Drawer label="Add user" className="btn btn-primary" wide><NewUserForm action={addUserAction} roles={ASSIGNABLE_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))} /></Drawer>} />
       {old ? <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{old} active user(s) still have an old role. They keep their old access until you edit them and pick a role.</p> : null}
       <Card bodyClass="overflow-x-auto">
         <table className="table">

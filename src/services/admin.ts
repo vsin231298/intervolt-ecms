@@ -28,7 +28,6 @@ export const userSchema = z.object({
 export async function saveUser(actor: Actor, id: string | null, input: z.infer<typeof userSchema>) {
   requirePerm(actor, "admin.users");
   return tx(async (t) => {
-    if (!id) assert(input.password, "Set an initial password.");
     const dup = await t.user.findFirst({ where: { email: input.email, ...(id ? { id: { not: id } } : {}) } });
     if (dup) throw new UserError("Another user already has that email.");
     if (id === actor.id && (input.role !== "ADMIN" || !input.active)) throw new UserError("You cannot remove your own administrator access.");
@@ -37,7 +36,7 @@ export async function saveUser(actor: Actor, id: string | null, input: z.infer<t
     const passwordHash = password ? await bcrypt.hash(password, 12) : undefined;
     const u = id
       ? await t.user.update({ where: { id }, data: { ...data, ...(passwordHash ? { passwordHash } : {}) } })
-      : await t.user.create({ data: { ...data, passwordHash: passwordHash! } });
+      : await t.user.create({ data: { ...data, passwordHash: passwordHash ?? "!" } }); // "!" = no password yet: they set one from a link
     if (id && (!input.active || passwordHash)) await t.session.deleteMany({ where: { userId: id } });
     await audit(t, actor, { action: id ? "user.update" : "user.create", entityType: "User", entityId: u.id, summary: `User ${u.email} ${id ? "updated" : "created"} (${u.role}${u.active ? "" : ", inactive"})${passwordHash && id ? ", password reset" : ""}`, before, after: data });
     return u;

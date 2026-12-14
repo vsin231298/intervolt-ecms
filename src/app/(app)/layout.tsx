@@ -65,11 +65,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <Sidebar items={items} />
       <Heartbeat />
       <div className="lg:pl-60">
-        <header className="no-print sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 pl-14 backdrop-blur lg:pl-6">
+        <header className="no-print sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200/70 bg-white/80 px-4 pl-14 backdrop-blur-xl lg:pl-8">
           {office ? (
             <form action="/search" className="relative max-w-md flex-1">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <input name="q" placeholder="Search jobs, WO #, POs, RFIs, invoices, documents…" className="input pl-9" aria-label="Global search" />
+              <input name="q" placeholder="Search jobs, WO #, POs, RFIs, invoices, documents…" className="input border-transparent bg-slate-100/80 pl-9 shadow-none hover:border-transparent focus:bg-white" aria-label="Global search" />
             </form>
           ) : <div className="flex-1 text-sm font-semibold text-slate-700">Intervolt Field</div>}
           <div className="ml-auto flex items-center gap-1">
@@ -79,7 +79,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </Link>
             <details className="relative">
               <summary className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-slate-100">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-100 text-xs font-bold text-brand-700">{user.name.split(" ").map((p) => p[0]).slice(0, 2).join("")}</span>
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-brand-600 to-brand-900 text-xs font-semibold tracking-wide text-white ring-2 ring-white shadow">{user.name.split(" ").map((p) => p[0]).slice(0, 2).join("")}</span>
                 <span className="hidden text-left sm:block">
                   <span className="block text-sm font-medium leading-tight">{user.name}</span>
                   <span className="block text-xs text-slate-500">{ROLE_LABELS[user.role]}</span>
@@ -94,7 +94,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </details>
           </div>
         </header>
-        <main className="mx-auto max-w-[1500px] p-4 sm:p-6">{children}</main>
+        <main className="mx-auto max-w-[1500px] p-4 sm:p-8">{children}</main>
       </div>
     </div>
   );

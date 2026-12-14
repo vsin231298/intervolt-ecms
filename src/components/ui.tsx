@@ -18,7 +18,7 @@ export function PageHeader({ title, subtitle, actions, crumbs }: { title: ReactN
             ))}
           </nav>
         ) : null}
-        <h1 className="truncate text-xl font-semibold text-slate-900 sm:text-2xl">{title}</h1>
+        <h1 className="truncate text-2xl font-semibold tracking-tight text-slate-900 sm:text-[28px]">{title}</h1>
         {subtitle ? <div className="mt-1 text-sm text-slate-500">{subtitle}</div> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
@@ -30,8 +30,8 @@ export function Card({ title, actions, children, className, bodyClass = "p-4", i
   return (
     <section id={id} className={clsx("card", className)}>
       {title || actions ? (
-        <header className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
-          <h2 className="text-sm font-semibold text-slate-800">{title}</h2>
+        <header className="flex items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
+          <h2 className="text-[15px] font-semibold tracking-tight text-slate-900">{title}</h2>
           {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
         </header>
       ) : null}
@@ -77,9 +77,9 @@ export function StatusBadge({ status, label }: { status: string; label?: string 
 
 export function Stat({ label, value, sub, href, tone }: { label: string; value: ReactNode; sub?: ReactNode; href?: string; tone?: Tone }) {
   const inner = (
-    <div className={clsx("card h-full p-4 transition", href && "hover:border-brand-200 hover:shadow")}>
-      <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</div>
-      <div className={clsx("mt-1 text-2xl font-semibold tabular-nums", tone === "red" ? "text-red-600" : tone === "amber" ? "text-amber-600" : tone === "green" ? "text-emerald-600" : "text-slate-900")}>{value}</div>
+    <div className={clsx("card h-full p-5 transition duration-200", href && "hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-[0_12px_32px_-12px_rgba(13,33,66,0.18)]")}>
+      <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">{label}</div>
+      <div className={clsx("mt-2 text-3xl font-semibold tracking-tight tabular-nums", tone === "red" ? "text-red-600" : tone === "amber" ? "text-amber-600" : tone === "green" ? "text-emerald-600" : "text-slate-900")}>{value}</div>
       {sub ? <div className="mt-1 text-xs text-slate-500">{sub}</div> : null}
     </div>
   );

@@ -8,12 +8,37 @@ import * as admin from "@/services/admin";
 import { runScheduledJobs } from "@/services/automation";
 import { requirePerm } from "@/lib/actor";
 import { parseLatLng } from "@/lib/geo";
+import { currentPublicLink } from "@/lib/publicLink";
+import { headers } from "next/headers";
 
 export async function saveUserAction(_p: ActionState, fd: FormData) {
   return run(fd, async (actor, d) => {
     await admin.saveUser(actor, str(d.userId) || null, admin.userSchema.parse({ ...d, active: d.userId ? zBool.parse(d.active ?? "") : true }));
     return d.userId ? "User saved." : "User created. Share the temporary password with them securely.";
   });
+}
+
+export async function deletePersonAction(_p: ActionState, fd: FormData) {
+  return run(fd, async (actor, d) => {
+    const r = await admin.deletePerson(actor, { userId: str(d.userId) || null, workerId: str(d.workerId) || null, confirm: str(d.confirm) });
+    return { message: r.keptProfile ? `${r.name}: login deleted. Their past hours stay under an inactive employee profile.` : `${r.name} deleted.`, redirectTo: str(d.back) || undefined };
+  });
+}
+
+/** The message is the ready-to-send invite text (link, login, temporary password). */
+export async function inviteWorkerAction(_p: ActionState, fd: FormData) {
+  return run(fd, async (actor, d) => {
+    const { user, password } = await admin.inviteWorker(actor, admin.inviteSchema.parse(d));
+    const link = (await currentPublicLink()) ?? process.env.APP_URL ?? (await origin());
+    const first = user.name.split(" ")[0];
+    return `Hi ${first}, here is your Intervolt app login.\nOpen ${link} on your phone and sign in with:\nEmail: ${user.email}\nPassword: ${password}\nTip: add it to your home screen. You can change the password under Account.`;
+  });
+}
+
+async function origin() {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
+  return host ? `${h.get("x-forwarded-proto") ?? "https"}://${host}` : "";
 }
 
 export async function saveSettingsAction(_p: ActionState, fd: FormData) {

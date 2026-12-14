@@ -43,6 +43,84 @@ export async function saveUser(actor: Actor, id: string | null, input: z.infer<t
   });
 }
 
+/** Readable temporary password that meets the password rule, e.g. "volt-4821-kqmd". */
+export function tempPassword() {
+  const letters = "abcdefghjkmnpqrstuvwxyz";
+  const pick = (n: number, from: string) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (x) => from[x % from.length]).join("");
+  return `volt-${pick(4, "23456789")}-${pick(4, letters)}`;
+}
+
+export const inviteSchema = z.object({
+  workerId: z.string().min(1),
+  email: z.string().trim().toLowerCase().email("Enter a valid email"),
+  phone: zOptText(50),
+  role: z.enum(ASSIGNABLE_ROLES).default("ELECTRICIAN"),
+});
+
+/** Give an employee with no login a field app account: creates the login, links it, makes them active. */
+export async function inviteWorker(actor: Actor, raw: z.input<typeof inviteSchema>) {
+  requirePerm(actor, "admin.users");
+  const input = inviteSchema.parse(raw);
+  return tx(async (t) => {
+    const w = await t.worker.findUnique({ where: { id: input.workerId } });
+    if (!w) throw new NotFoundError("Employee");
+    if (w.userId) throw new UserError(`${w.name} already has a login.`);
+    if (await t.user.findFirst({ where: { email: input.email } })) throw new UserError("Another user already has that email.");
+    const password = tempPassword();
+    const u = await t.user.create({ data: { name: w.name, email: input.email, role: input.role, phone: input.phone ?? w.phone, passwordHash: await bcrypt.hash(password, 12) } });
+    await t.worker.update({ where: { id: w.id }, data: { userId: u.id, active: true, ...(input.phone ? { phone: input.phone } : {}) } });
+    await audit(t, actor, { action: "user.invite", entityType: "User", entityId: u.id, summary: `Login ${u.email} (${u.role}) created for employee ${w.name}; employee set active` });
+    return { user: u, password, phone: input.phone ?? w.phone };
+  });
+}
+
+/**
+ * Delete a person without losing history. Their login goes and its email is free to use again.
+ * An employee profile that has hours, clock-ins or shifts stays (inactive, unlinked) so the hours keep a name;
+ * one with no history is deleted. The audit log is append-only, so a login that appears in it is kept as a
+ * hidden "Deleted" stub instead of being removed.
+ */
+export async function deletePerson(actor: Actor, ref: { userId?: string | null; workerId?: string | null; confirm: string }) {
+  requirePerm(actor, "admin.users");
+  return tx(async (t) => {
+    const byUser = ref.userId ? await t.user.findUnique({ where: { id: ref.userId }, include: { worker: true } }) : null;
+    const byWorker = !byUser && ref.workerId ? await t.worker.findUnique({ where: { id: ref.workerId }, include: { user: true } }) : null;
+    const login = byUser ?? byWorker?.user ?? null;
+    const worker = byUser?.worker ?? byWorker ?? null;
+    const name = login?.name ?? worker?.name;
+    if (!name) throw new NotFoundError("Person");
+    if (ref.confirm.trim().toLowerCase() !== name.trim().toLowerCase()) throw new UserError(`Type ${name} to confirm.`);
+    if (login?.id === actor.id) throw new UserError("You cannot delete yourself.");
+    let keptProfile = false;
+    if (worker) {
+      const w = { workerId: worker.id };
+      const [te, ce, la] = await Promise.all([t.timeEntry.count({ where: w }), t.clockEntry.count({ where: w }), t.labourAssignment.count({ where: w })]);
+      keptProfile = te + ce + la > 0;
+      if (keptProfile) await t.worker.update({ where: { id: worker.id }, data: { userId: null, active: false } });
+      else {
+        await t.timeOff.deleteMany({ where: w });
+        await t.worker.delete({ where: { id: worker.id } });
+      }
+    }
+    if (login) {
+      await t.session.deleteMany({ where: { userId: login.id } });
+      await t.notification.deleteMany({ where: { userId: login.id } });
+      await t.projectMember.deleteMany({ where: { userId: login.id } });
+      await t.calendarEventAttendee.deleteMany({ where: { userId: login.id } });
+      try {
+        await t.$executeRaw`SAVEPOINT del_user`;
+        await t.user.delete({ where: { id: login.id } });
+      } catch {
+        // Still referenced (audit log, uploads, updates they wrote): keep a hidden stub so that history stays readable.
+        await t.$executeRaw`ROLLBACK TO SAVEPOINT del_user`;
+        await t.user.update({ where: { id: login.id }, data: { name: `Deleted: ${login.name}`, email: `deleted-${login.id}@removed.invalid`, phone: null, active: false, role: "READ_ONLY", passwordHash: "!" } });
+      }
+    }
+    await audit(t, actor, { action: "person.delete", entityType: login ? "User" : "Worker", entityId: login?.id ?? worker!.id, summary: `Deleted ${name}${login ? ` (${login.email})` : ""}${keptProfile ? "; employee profile kept inactive for its hours" : ""}` });
+    return { name, keptProfile };
+  });
+}
+
 export async function changeOwnPassword(actor: Actor, current: string, next: string) {
   const parsed = passwordRule.safeParse(next);
   if (!parsed.success) throw new UserError(parsed.error.issues[0].message);

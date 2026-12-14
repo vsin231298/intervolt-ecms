@@ -38,7 +38,8 @@ const iso = (dt: Date) => dt.toISOString().slice(0, 10);
 /** Starting point built from the guys' work orders and clocked hours (prices left for the PM). */
 async function prefill(projectId: string): Promise<{ description: string; lines: Line[] }> {
   const signoffs = await prisma.workOrderSignoff.findMany({ where: { projectId }, orderBy: { createdAt: "asc" } });
-  const entries = await prisma.timeEntry.findMany({ where: { projectId }, include: { worker: { select: { name: true } } }, orderBy: [{ date: "asc" }] });
+  // Past hours imported from the old Digital Time Sheet were billed back then: leave them out.
+  const entries = await prisma.timeEntry.findMany({ where: { projectId, source: { not: "IMPORT" } }, include: { worker: { select: { name: true } } }, orderBy: [{ date: "asc" }] });
   const labour = new Map<string, Line>();
   for (const e of entries) {
     const k = `${iso(e.date)}|${e.worker.name}`;

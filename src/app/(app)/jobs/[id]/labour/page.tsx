@@ -25,7 +25,7 @@ export default async function LabourPage({ params }: { params: Promise<{ id: str
     prisma.project.findUniqueOrThrow({ where: { id } }),
   ]);
   const r = user.role;
-  const showCost = can(r, "financials.view");
+  const showCost = false; // Hourly wages and labour cost are hidden from everyone.
   const canSchedule = can(r, "labour.schedule") && project.stage !== "CLOSED";
   const canTime = (can(r, "time.submit") || can(r, "time.manage")) && project.stage !== "CLOSED";
   const used = summary.estHours.isZero() ? 0 : Number(summary.actualHours.dividedBy(summary.estHours).times(100));
@@ -42,7 +42,7 @@ export default async function LabourPage({ params }: { params: Promise<{ id: str
         <Stat label="Estimated hours" value={qty(summary.estHours)} sub="estimate + approved COs" />
         <Stat label="Actual hours" value={qty(summary.actualHours)} sub={`${qty(summary.regular)} reg · ${qty(summary.overtime)} OT`} />
         <Stat label="Remaining hours" value={qty(summary.variance)} tone={summary.variance.lessThan(0) ? "red" : "green"} />
-        {showCost ? <Stat label="Labour cost" value={money(summary.actualCost)} sub={`estimate ${money(summary.estCost)}`} tone={summary.actualCost.greaterThan(summary.estCost) && !summary.estCost.isZero() ? "red" : undefined} /> : <Stat label="On site now" value={openClocks.length} />}
+        <Stat label="On site now" value={openClocks.length} />
       </div>
       {!summary.estHours.isZero() ? <div className="card p-4"><div className="mb-1 flex justify-between text-sm"><span>Hours used</span><span className="num">{used.toFixed(0)}%</span></div><Progress value={used} tone={used > 100 ? "red" : used > 85 ? "amber" : "blue"} /></div> : null}
 

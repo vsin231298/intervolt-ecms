@@ -41,7 +41,7 @@ export default async function BillingPage({ params }: { params: Promise<{ id: st
         <Stat label="Holdback retained" value={money(fin.holdbackRetained)} />
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Cost to date" value={money(fin.cost)} sub={`material ${money(fin.materialActual)} · labour ${money(fin.labourActual)}`} />
+        <Stat label="Cost to date" value={money(fin.cost)} sub={`material ${money(fin.materialActual)}`} />
         <Stat label="Estimated cost" value={money(fin.estCost)} tone={fin.cost.greaterThan(fin.estCost) && !fin.estCost.isZero() ? "red" : undefined} />
         <Stat label="Margin (on revised contract)" value={money(fin.margin)} sub={`${fin.marginPercent.toFixed(1)}%`} tone={fin.margin.lessThan(0) ? "red" : "green"} />
         <Stat label="Owed to suppliers" value={money(fin.supplierOwed)} href={`/finance?tab=payables`} />

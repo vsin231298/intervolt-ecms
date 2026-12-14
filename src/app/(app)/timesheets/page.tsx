@@ -55,7 +55,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
   const capped = entries.length > LIMIT;
   if (capped) entries.length = LIMIT;
   const flags = can(r, "time.manage") ? await crewFlags(from, to) : [];
-  const showCost = can(r, "financials.view");
+  const showCost = false; // Hourly wages and per-entry labour cost are hidden from everyone.
   const canManage = can(r, "time.manage");
   const reg = sum(entries.map((e) => e.regularHours));
   // Weekly hours per person
@@ -124,7 +124,7 @@ export default async function TimesheetsPage({ searchParams }: { searchParams: P
         <Stat label="Entries" value={entries.length} />
         <Stat label="Regular hours" value={qty(reg)} />
         <Stat label="Overtime hours" value={qty(ot)} />
-        {showCost ? <Stat label="Labour cost" value={money(sum(entries.map((e) => e.cost)))} /> : <Stat label="Pending approval" value={entries.filter((e) => !e.approvedAt).length} />}
+        <Stat label="Pending approval" value={entries.filter((e) => !e.approvedAt).length} />
       </div>
 
       <Card title={weekStart ? `Weekly hours: ${short(wk)} – ${short(addDays(wk, 6))}` : "Hours by employee"}>

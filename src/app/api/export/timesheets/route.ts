@@ -18,7 +18,7 @@ export async function GET(req: Request) {
     include: { worker: true, project: true },
     orderBy: [{ date: "asc" }, { worker: { name: "asc" } }],
   });
-  const showCost = can(user.role, "financials.view");
+  const showCost = false; // Hourly wages and labour cost are hidden from everyone.
   const columns = [
     { key: "date", label: "Date" }, { key: "worker", label: "Employee" }, { key: "wo", label: "WO #" }, { key: "job", label: "Job" }, { key: "location", label: "Location" },
     { key: "reg", label: "Regular h", num: true }, { key: "ot", label: "Overtime h", num: true },

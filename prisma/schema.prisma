@@ -247,6 +247,21 @@ model User {
   eventsCreated   CalendarEvent[]         @relation("EventCreator")
   eventAttendance CalendarEventAttendee[]
   fieldUpdates    FieldUpdate[]
+  inviteLinks     InviteLink[]
+}
+
+/// One-time link that lets someone set their own password (new invite or forgotten password).
+model InviteLink {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// sha256 of the token in the link; the token itself is never stored
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }
 
 model Session {

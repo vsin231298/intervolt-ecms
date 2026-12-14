@@ -10,6 +10,8 @@ import { requirePerm } from "@/lib/actor";
 import { parseLatLng } from "@/lib/geo";
 import { currentPublicLink } from "@/lib/publicLink";
 import { headers } from "next/headers";
+import { INVITE_DAYS } from "@/lib/inviteLinks";
+import { sendEmail } from "@/lib/messaging";
 
 export async function saveUserAction(_p: ActionState, fd: FormData) {
   return run(fd, async (actor, d) => {
@@ -25,13 +27,29 @@ export async function deletePersonAction(_p: ActionState, fd: FormData) {
   });
 }
 
-/** The message is the ready-to-send invite text (link, login, temporary password). */
+/** Email a set-your-own-password link. The message is JSON for InviteForm: the text, phone and whether the email went. */
+async function deliver(user: { name: string; email: string }, token: string, phone: string | null, fresh: boolean) {
+  const base = (await currentPublicLink()) ?? process.env.APP_URL ?? (await origin());
+  const link = `${base.replace(/\/$/, "")}/join/${token}`;
+  const first = user.name.split(" ")[0];
+  const text = fresh
+    ? `Hi ${first}, you're invited to the Intervolt app. Open this link on your phone to create your password: ${link}\nYour login email is ${user.email}. The link works once and expires in ${INVITE_DAYS} days.`
+    : `Hi ${first}, here is a link to set a new password for the Intervolt app: ${link}\nYour login email is ${user.email}. The link works once and expires in ${INVITE_DAYS} days.`;
+  const email = await sendEmail(user.email, fresh ? "Your Intervolt app invite" : "Set your Intervolt app password", text);
+  return JSON.stringify({ text, phone, email });
+}
+
 export async function inviteWorkerAction(_p: ActionState, fd: FormData) {
   return run(fd, async (actor, d) => {
-    const { user, password } = await admin.inviteWorker(actor, admin.inviteSchema.parse(d));
-    const link = (await currentPublicLink()) ?? process.env.APP_URL ?? (await origin());
-    const first = user.name.split(" ")[0];
-    return `Hi ${first}, here is your Intervolt app login.\nOpen ${link} on your phone and sign in with:\nEmail: ${user.email}\nPassword: ${password}\nTip: add it to your home screen. You can change the password under Account.`;
+    const r = await admin.inviteWorker(actor, admin.inviteSchema.parse(d));
+    return deliver(r.user, r.token, r.phone, true);
+  });
+}
+
+export async function passwordLinkAction(_p: ActionState, fd: FormData) {
+  return run(fd, async (actor, d) => {
+    const r = await admin.passwordLink(actor, str(d.userId));
+    return deliver(r.user, r.token, r.phone, false);
   });
 }
 

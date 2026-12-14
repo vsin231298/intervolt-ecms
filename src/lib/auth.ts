@@ -7,6 +7,8 @@ import { prisma } from "./db";
 import type { Actor } from "./actor";
 import { can, isFieldOnly, type Permission } from "./rbac";
 import { cache } from "react";
+import { hashInviteToken } from "./inviteLinks";
+export { INVITE_DAYS } from "./inviteLinks";
 
 const COOKIE = "iv_session";
 const SESSION_DAYS = 14;
@@ -31,12 +33,15 @@ export async function login(email: string, password: string): Promise<{ ok: true
   await prisma.loginAttempt.create({ data: { email: normalized, ip, success: !!valid } });
   if (!valid || !user) return { ok: false, error: "Incorrect email or password." };
 
+  await startSession(user.id, ip, h.get("user-agent"));
+  return { ok: true, fieldOnly: isFieldOnly(user.role) };
+}
+
+async function startSession(userId: string, ip: string | null, userAgent: string | null) {
   const token = crypto.randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 86_400_000);
-  await prisma.session.create({
-    data: { id: hashToken(token), userId: user.id, expiresAt, ip, userAgent: h.get("user-agent")?.slice(0, 250) ?? null },
-  });
-  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+  await prisma.session.create({ data: { id: hashToken(token), userId, expiresAt, ip, userAgent: userAgent?.slice(0, 250) ?? null } });
+  await prisma.user.update({ where: { id: userId }, data: { lastLoginAt: new Date() } });
   const jar = await cookies();
   jar.set(COOKIE, token, {
     httpOnly: true,
@@ -46,7 +51,29 @@ export async function login(email: string, password: string): Promise<{ ok: true
     path: "/",
     expires: expiresAt,
   });
-  return { ok: true, fieldOnly: isFieldOnly(user.role) };
+}
+
+// ─────────────── Set-your-own-password links ───────────────
+
+/** Who a link is for, or null when it is unknown, used or expired. */
+export async function inviteFor(token: string) {
+  const link = await prisma.inviteLink.findUnique({ where: { tokenHash: hashInviteToken(token) }, include: { user: { select: { id: true, name: true, email: true, active: true, role: true } } } });
+  if (!link || link.usedAt || link.expiresAt < new Date() || !link.user.active) return null;
+  return link;
+}
+
+/** Set the password from a link, use the link up, sign out other devices and sign in here. */
+export async function acceptInvite(token: string, passwordHash: string) {
+  const link = await inviteFor(token);
+  if (!link) return null;
+  const used = await prisma.inviteLink.updateMany({ where: { id: link.id, usedAt: null }, data: { usedAt: new Date() } });
+  if (used.count !== 1) return null;
+  await prisma.user.update({ where: { id: link.userId }, data: { passwordHash } });
+  await prisma.session.deleteMany({ where: { userId: link.userId } });
+  await prisma.auditLog.create({ data: { userId: link.userId, action: "user.password.set", entityType: "User", entityId: link.userId, summary: `${link.user.email} set their own password from an invite link` } });
+  const h = await headers();
+  await startSession(link.userId, h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null, h.get("user-agent"));
+  return { fieldOnly: isFieldOnly(link.user.role) };
 }
 
 export async function logout() {

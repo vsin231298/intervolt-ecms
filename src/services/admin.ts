@@ -9,6 +9,7 @@ import { NotFoundError, UserError, assert } from "@/lib/errors";
 import { zDateTime, zOptId, zOptText, zText } from "@/lib/forms";
 import { SETTING_DEFAULTS, type SettingKey } from "@/lib/settings";
 import { notifyUsers } from "@/lib/notify";
+import { newInviteToken } from "@/lib/inviteLinks";
 
 // ─────────────── Users ───────────────
 
@@ -43,13 +44,6 @@ export async function saveUser(actor: Actor, id: string | null, input: z.infer<t
   });
 }
 
-/** Readable temporary password that meets the password rule, e.g. "volt-4821-kqmd". */
-export function tempPassword() {
-  const letters = "abcdefghjkmnpqrstuvwxyz";
-  const pick = (n: number, from: string) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (x) => from[x % from.length]).join("");
-  return `volt-${pick(4, "23456789")}-${pick(4, letters)}`;
-}
-
 export const inviteSchema = z.object({
   workerId: z.string().min(1),
   email: z.string().trim().toLowerCase().email("Enter a valid email"),
@@ -66,11 +60,24 @@ export async function inviteWorker(actor: Actor, raw: z.input<typeof inviteSchem
     if (!w) throw new NotFoundError("Employee");
     if (w.userId) throw new UserError(`${w.name} already has a login.`);
     if (await t.user.findFirst({ where: { email: input.email } })) throw new UserError("Another user already has that email.");
-    const password = tempPassword();
-    const u = await t.user.create({ data: { name: w.name, email: input.email, role: input.role, phone: input.phone ?? w.phone, passwordHash: await bcrypt.hash(password, 12) } });
+    // No password yet: they pick their own from the one-time link ("!" never matches a bcrypt hash).
+    const u = await t.user.create({ data: { name: w.name, email: input.email, role: input.role, phone: input.phone ?? w.phone, passwordHash: "!" } });
+    const token = await newInviteToken(t, u.id);
     await t.worker.update({ where: { id: w.id }, data: { userId: u.id, active: true, ...(input.phone ? { phone: input.phone } : {}) } });
-    await audit(t, actor, { action: "user.invite", entityType: "User", entityId: u.id, summary: `Login ${u.email} (${u.role}) created for employee ${w.name}; employee set active` });
-    return { user: u, password, phone: input.phone ?? w.phone };
+    await audit(t, actor, { action: "user.invite", entityType: "User", entityId: u.id, summary: `Login ${u.email} (${u.role}) created for employee ${w.name} with a set-password link; employee set active` });
+    return { user: u, token, phone: input.phone ?? w.phone };
+  });
+}
+
+/** New one-time "set your password" link for an existing login (re-send an invite, or a forgotten password). */
+export async function passwordLink(actor: Actor, userId: string) {
+  requirePerm(actor, "admin.users");
+  return tx(async (t) => {
+    const u = await t.user.findUnique({ where: { id: userId } });
+    if (!u || !u.active) throw new UserError("Only an active user can get a link.");
+    const token = await newInviteToken(t, u.id);
+    await audit(t, actor, { action: "user.passwordLink", entityType: "User", entityId: u.id, summary: `Set-password link made for ${u.email}` });
+    return { user: u, token, phone: u.phone };
   });
 }
 

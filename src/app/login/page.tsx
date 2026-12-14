@@ -33,7 +33,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <Submit className="btn btn-primary w-full" pendingText="Signing in…">Sign in</Submit>
           </ActionForm>
         </div>
-        <p className="mt-4 text-center text-xs text-slate-400">Forgot your password? Ask an administrator to reset it.</p>
+        <p className="mt-4 text-center text-xs text-slate-400">Forgot your password? Ask the office to send you a new link.</p>
       </div>
     </div>
   );

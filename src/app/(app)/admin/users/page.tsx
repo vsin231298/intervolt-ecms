@@ -5,8 +5,8 @@ import { fmtDateTime } from "@/lib/dates";
 import { ASSIGNABLE_ROLES, ROLE_LABELS, isOldRole } from "@/lib/rbac";
 import { Badge, Card, Drawer, Field, PageHeader } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/ActionForm";
-import { inviteWorkerAction, saveUserAction } from "@/app/actions/admin";
-import { InviteForm } from "@/components/InviteForm";
+import { inviteWorkerAction, passwordLinkAction, saveUserAction } from "@/app/actions/admin";
+import { InviteForm, PasswordLinkForm } from "@/components/InviteForm";
 import { DeletePerson } from "@/components/DeletePerson";
 
 const ROLE_HELP: Record<(typeof ASSIGNABLE_ROLES)[number], string> = {
@@ -60,14 +60,14 @@ export default async function UsersPage() {
                 <td className="text-xs">{u.worker ? u.worker.name : u.role === "ELECTRICIAN" ? <span className="text-amber-700">Not linked: link it in Employees</span> : "—"}</td>
                 <td className="text-xs">{fmtDateTime(u.lastLoginAt)}</td>
                 <td>{u.active ? <Badge tone="green">Active</Badge> : <Badge>Disabled</Badge>}</td>
-                <td><Drawer label="Edit" className="btn btn-ghost btn-sm" wide><UserForm u={u} /><div className="mt-4"><DeletePerson name={u.name} userId={u.id} /></div></Drawer></td>
+                <td><Drawer label="Edit" className="btn btn-ghost btn-sm" wide><UserForm u={u} />{u.active ? <div className="mt-4"><PasswordLinkForm action={passwordLinkAction} userId={u.id} name={u.name} email={u.email} /></div> : null}<div className="mt-4"><DeletePerson name={u.name} userId={u.id} /></div></Drawer></td>
               </tr>
             ))}
           </tbody>
         </table>
       </Card>
       <Card title={`Employees without a login (${noLogin.filter((w) => !w.userId).length})`} bodyClass="overflow-x-auto">
-        <p className="px-4 pt-3 text-sm text-slate-600">Give someone the field app: Invite creates their login, links it to their employee profile, makes them active and gives you a message to text them.</p>
+        <p className="px-4 pt-3 text-sm text-slate-600">Give someone the field app: Invite creates their login, links it to their employee profile and makes them active. They get a link by email (and you can text it) to create their own password.</p>
         <table className="table">
           <thead><tr><th>Name</th><th>Trade</th><th>Phone</th><th>Past entries</th><th>Status</th><th></th></tr></thead>
           <tbody>

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import bcrypt from "bcryptjs";
 import { prisma } from "../src/lib/db";
-import { inviteWorker, passwordRule, tempPassword } from "../src/services/admin";
+import { inviteWorker, passwordLink } from "../src/services/admin";
+import { hashInviteToken } from "../src/lib/inviteLinks";
 import { makeUser, resetDb } from "./helpers";
 
 describe("invite an employee to the field app", () => {
@@ -10,10 +11,13 @@ describe("invite an employee to the field app", () => {
   it("creates a login, links it and makes an inactive employee active", async () => {
     const admin = await makeUser("Boss", "ADMIN");
     const w = await prisma.worker.create({ data: { name: "Walter Carreiro", trade: "Past employee (imported)", regularRate: 0, overtimeRate: 0, active: false } });
-    const { user, password } = await inviteWorker(admin, { workerId: w.id, email: "Walter@Intervolt.ca", phone: "416-555-0101", role: "ELECTRICIAN" });
-    expect(passwordRule.safeParse(password).success).toBe(true);
+    const { user, token } = await inviteWorker(admin, { workerId: w.id, email: "Walter@Intervolt.ca", phone: "416-555-0101", role: "ELECTRICIAN" });
     expect(user.email).toBe("walter@intervolt.ca");
-    expect(await bcrypt.compare(password, user.passwordHash)).toBe(true);
+    // no password until they pick one from the link
+    expect(await bcrypt.compare("anything", user.passwordHash)).toBe(false);
+    const link = await prisma.inviteLink.findUniqueOrThrow({ where: { tokenHash: hashInviteToken(token) } });
+    expect(link).toMatchObject({ userId: user.id, usedAt: null });
+    expect(link.expiresAt.getTime()).toBeGreaterThan(Date.now() + 6 * 86_400_000);
     const after = await prisma.worker.findUniqueOrThrow({ where: { id: w.id } });
     expect(after).toMatchObject({ userId: user.id, active: true, phone: "416-555-0101" });
     await expect(inviteWorker(admin, { workerId: w.id, email: "x@intervolt.ca", role: "ELECTRICIAN" })).rejects.toThrow(/already has a login/);
@@ -28,8 +32,13 @@ describe("invite an employee to the field app", () => {
     await expect(inviteWorker(admin, { workerId: w.id, email: taken.email, role: "ELECTRICIAN" })).rejects.toThrow(/already has that email/);
   });
 
-  it("temporary passwords meet the password rule", () => {
-    for (let i = 0; i < 50; i++) expect(passwordRule.safeParse(tempPassword()).success).toBe(true);
+  it("a new link replaces the old unused one", async () => {
+    const admin = await makeUser("Boss", "ADMIN");
+    const w = await prisma.worker.create({ data: { name: "Jim", trade: "J", regularRate: 0, overtimeRate: 0 } });
+    const first = await inviteWorker(admin, { workerId: w.id, email: "jim@intervolt.ca", role: "ELECTRICIAN" });
+    const second = await passwordLink(admin, first.user.id);
+    expect(await prisma.inviteLink.findUnique({ where: { tokenHash: hashInviteToken(first.token) } })).toBeNull();
+    expect(await prisma.inviteLink.findUnique({ where: { tokenHash: hashInviteToken(second.token) } })).not.toBeNull();
   });
 });
 

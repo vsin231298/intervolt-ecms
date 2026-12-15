@@ -43,7 +43,7 @@ export default async function JobDocuments({ params, searchParams }: { params: P
           {p.sharePointPath ? <p className="mt-3 text-sm"><Link className="link" href={`${base}?tab=sharepoint`}>Cancel</Link></p> : null}
         </Card>
       ) : null}
-      <SharePointBrowser top={picking ? "" : p.sharePointPath!} rel={sp.path ?? (picking ? "" : p.sharePointPath!)} href={href}
+      <SharePointBrowser top={picking ? "" : p.sharePointPath!} rel={sp.path ?? (picking ? "" : p.sharePointPath!)} href={href} edit={!picking}
         fileAction={canLink && !picking ? (rel) => (
           <ActionForm action={shareSharePointFileAction}>
             <input type="hidden" name="projectId" value={id} /><input type="hidden" name="path" value={rel} />

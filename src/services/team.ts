@@ -9,7 +9,10 @@ import { addDays, today } from "@/lib/dates";
 import { zDate, zOptText, zText } from "@/lib/forms";
 import { notifyRoles, notifyUsers } from "@/lib/notify";
 import { storage } from "@/lib/storage";
-import { storeFile, type UploadFile } from "./documents";
+import { readVersionForDownload, storeFile, type UploadFile } from "./documents";
+import { cleanRel, mimeFor, resolveInside } from "@/lib/sharepoint";
+import fs from "fs/promises";
+import path from "path";
 
 const day = (d: Date) => d.toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const span = (a: Date, b: Date) => (a.getTime() === b.getTime() ? day(a) : `${day(a)} – ${day(b)}`);
@@ -204,11 +207,18 @@ export async function sendMessage(actor: Actor, conversationId: string, text: st
   assert(body.length <= 5000, "Message is too long.");
   assert(files.length <= MAX_CHAT_FILES, `Send at most ${MAX_CHAT_FILES} files at a time.`);
   // Store files first (outside the transaction); a failed send just leaves unreferenced files.
-  const stored: { fileName: string; mimeType: string; size: number; storageKey: string }[] = [];
+  const stored: StoredFile[] = [];
   for (const f of files) {
     const { key } = await storeFile(f);
     stored.push({ fileName: f.name.slice(-200), mimeType: f.type || "application/octet-stream", size: f.data.length, storageKey: key });
   }
+  return postMessage(actor, conversationId, body, stored);
+}
+
+type StoredFile = { fileName: string; mimeType: string; size: number; storageKey: string };
+
+/** Save a message with already-stored files and give the other members one unread alert. */
+async function postMessage(actor: Actor, conversationId: string, body: string, stored: StoredFile[]) {
   return tx(async (t) => {
     const now = new Date();
     const m = await t.message.create({ data: { conversationId, authorId: actor.id, body, attachments: { create: stored } } });
@@ -309,4 +319,74 @@ export async function readMessageAttachment(actor: Actor, id: string) {
   if (!a) throw new NotFoundError("File");
   await memberOf(actor, a.message.conversationId);
   return { attachment: a, data: await storage().get(a.storageKey) };
+}
+
+// ─────────────── Send a document to people ───────────────
+
+/** What to send: a document in the app (its current file) or a file from the P: drive. */
+export type DocumentSource = { versionId: string } | { path: string };
+
+async function loadSource(actor: Actor, source: DocumentSource) {
+  if ("versionId" in source) {
+    // Same check as opening the file: you can only send what you can open.
+    const { version, data } = await readVersionForDownload(actor, source.versionId);
+    // Name the file after the document ("E-101 Lighting plan.pdf"), not just what was uploaded.
+    const ext = path.extname(version.fileName);
+    const title = version.document.title.replace(/[\\/:*?"<>|]+/g, " ").trim();
+    const fileName = title && title.toLowerCase() !== path.basename(version.fileName, ext).toLowerCase() && title.toLowerCase() !== version.fileName.toLowerCase() ? `${title}${ext}` : version.fileName;
+    return { fileName, mimeType: version.mimeType, data, label: version.document.title };
+  }
+  requirePerm(actor, "documents.view");
+  const rel = cleanRel(source.path);
+  assert(rel, "Pick a file.");
+  let data: Buffer;
+  try {
+    data = await fs.readFile(await resolveInside(rel));
+  } catch {
+    throw new UserError("Couldn't read that file from the server. Check the office PC is connected to the P: drive server.");
+  }
+  const name = path.basename(rel);
+  return { fileName: name, mimeType: mimeFor(name), data, label: name };
+}
+
+/**
+ * Send a document to any people you pick. Each person gets it in their private chat with you,
+ * so they can open it on their phone (whatever job they are on) and reply about it.
+ */
+export async function sendDocumentToPeople(actor: Actor, source: DocumentSource, userIds: string[], note = "") {
+  const ids = [...new Set(userIds.filter((id) => id && id !== actor.id))];
+  assert(ids.length, "Pick who to send it to.");
+  assert(ids.length <= 200, "At most 200 people at a time.");
+  const text = note.trim();
+  assert(text.length <= 2000, "Note is too long.");
+  const found = await prisma.user.findMany({ where: { id: { in: ids }, active: true }, select: { id: true, name: true } });
+  assert(found.length === ids.length, "Pick people from the list.");
+  const doc = await loadSource(actor, source);
+  // One stored copy; every recipient's chat points at it.
+  const f: UploadFile = { name: doc.fileName, type: doc.mimeType, data: doc.data };
+  const { key } = await storeFile(f);
+  const stored: StoredFile = { fileName: f.name.slice(-200), mimeType: f.type || "application/octet-stream", size: f.data.length, storageKey: key };
+  for (const id of ids) {
+    const c = await startConversation(actor, [id]);
+    await postMessage(actor, c.id, text, [stored]);
+  }
+  await tx((t) => audit(t, actor, {
+    action: "document.send",
+    entityType: "versionId" in source ? "DocumentVersion" : "ProjectFile",
+    entityId: "versionId" in source ? source.versionId : cleanRel(source.path).slice(0, 190),
+    summary: `Sent "${doc.label}" to ${found.length === 1 ? found[0].name : `${found.length} people`}`,
+  }));
+  return { sent: found.length, names: found.map((u) => u.name), fileName: doc.fileName };
+}
+
+/** Files people sent to me in chats, newest first (my "Documents" on the phone). */
+export async function documentsSentToMe(actor: Actor) {
+  const rows = await prisma.messageAttachment.findMany({
+    where: { message: { authorId: { not: actor.id }, conversation: { members: { some: { userId: actor.id } } } } },
+    include: { message: { select: { authorId: true, body: true, createdAt: true, conversationId: true } } },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+  });
+  const names = await userNames(rows.map((r) => r.message.authorId));
+  return rows.map((r) => ({ id: r.id, fileName: r.fileName, mimeType: r.mimeType, size: r.size, at: r.message.createdAt, note: r.message.body, from: names.get(r.message.authorId) ?? "Removed user", conversationId: r.message.conversationId }));
 }

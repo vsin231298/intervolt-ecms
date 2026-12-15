@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
-import { Download, Folder } from "lucide-react";
+import { Download, Folder, Send } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { fmtDate, fmtDateTime } from "@/lib/dates";
 import { can } from "@/lib/rbac";
@@ -129,6 +129,7 @@ export async function DocumentLibrary({ actor, projectId, companyOnly, sp, baseP
                       <td className="whitespace-nowrap">
                         <div className="flex items-center gap-1">
                           <a href={`/api/files/${v.id}`} className="btn btn-ghost btn-sm" aria-label="Download"><Download className="h-4 w-4" /></a>
+                          <Link href={`/send-document?version=${v.id}&back=${encodeURIComponent(q({}))}`} className="btn btn-ghost btn-sm gap-1 text-xs" title="Send this file to any crew member"><Send className="h-4 w-4" /> Send</Link>
                           {canUpload ? (
                             <Drawer label="New revision" className="btn btn-ghost btn-sm">
                               <ActionForm action={uploadAction} className="space-y-3">

@@ -99,6 +99,16 @@ export async function sendMessageAction(_p: ActionState, fd: FormData) {
   });
 }
 
+/** Send a document (from the app or the P: drive) to any people picked. */
+export async function sendDocumentAction(_p: ActionState, fd: FormData) {
+  return run(fd, async (actor, d) => {
+    const source = str(d.versionId) ? { versionId: str(d.versionId) } : { path: str(d.path) };
+    const r = await team.sendDocumentToPeople(actor, source, arr(d.userIds), str(d.note));
+    const who = r.names.length <= 3 ? r.names.join(", ") : `${r.names.length} people`;
+    return `Sent ${r.fileName} to ${who}. It's in their Messages and My Documents.`;
+  });
+}
+
 /** Office: ask guys for a work order they missed. */
 export async function requestWorkOrderAction(_p: ActionState, fd: FormData) {
   return run(fd, async (actor, d) => {

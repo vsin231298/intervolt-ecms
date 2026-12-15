@@ -16,7 +16,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
       <PageHeader title="Documents" subtitle="Company library (certificates, WSIB, insurance, safety, templates and forms) and a search across every job's documents. Approved revisions are never overwritten." />
       <Tabs current={scope} items={[
         { key: "company", label: "Company library", href: "/documents?scope=company" },
-        ...(office ? [{ key: "all", label: "Search all documents", href: "/documents?scope=all" }, { key: "sharepoint", label: "SharePoint", href: "/documents?scope=sharepoint" }] : []),
+        ...(office ? [{ key: "all", label: "Search all documents", href: "/documents?scope=all" }, { key: "sharepoint", label: "Project files (P:)", href: "/documents?scope=sharepoint" }] : []),
       ]} />
       {scope === "sharepoint"
         ? <SharePointBrowser top="" rel={sp.path ?? ""} href={(rel) => `/documents?scope=sharepoint&path=${encodeURIComponent(rel)}`} />

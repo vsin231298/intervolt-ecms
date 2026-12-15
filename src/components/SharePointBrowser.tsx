@@ -11,7 +11,7 @@ import { Empty, Notice } from "./ui";
  */
 export async function SharePointBrowser({ top, rel, href, actions, fileAction }: { top: string; rel: string; href: (rel: string) => string; actions?: (rel: string) => React.ReactNode; fileAction?: (rel: string) => React.ReactNode }) {
   if (!(await sharePointReady())) {
-    return <Notice tone="amber">SharePoint isn&apos;t connected yet. On the office PC, set SHAREPOINT_DIR in .env to the OneDrive SharePoint folder and run docker compose up -d.</Notice>;
+    return <Notice tone="amber">Project files aren&apos;t connected yet. See &quot;Project files&quot; in .env.production.example on the office PC.</Notice>;
   }
   const root = cleanRel(top);
   let here = cleanRel(rel);
@@ -20,11 +20,11 @@ export async function SharePointBrowser({ top, rel, href, actions, fileAction }:
   try {
     entries = await listFolder(here);
   } catch {
-    return <Notice tone="amber">Folder &quot;{here || "SharePoint"}&quot; not found. It may have been renamed or moved in SharePoint.</Notice>;
+    return <Notice tone="amber">Folder &quot;{here || "Project files"}&quot; not found. It may have been renamed or moved on the server.</Notice>;
   }
   const parts = here.split("/").filter(Boolean);
   const skip = root ? root.split("/").length - 1 : -1;
-  const crumbs = [{ label: root ? parts[skip] : "SharePoint", rel: root }, ...parts.slice(skip + 1).map((p, i) => ({ label: p, rel: parts.slice(0, skip + 2 + i).join("/") }))];
+  const crumbs = [{ label: root ? parts[skip] : "Project files", rel: root }, ...parts.slice(skip + 1).map((p, i) => ({ label: p, rel: parts.slice(0, skip + 2 + i).join("/") }))];
   return (
     <div className="card">
       <div className="flex flex-wrap items-center gap-1 border-b border-slate-100 px-4 py-3 text-sm">

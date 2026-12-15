@@ -19,12 +19,12 @@ export async function GET(req: Request) {
     const abs = await resolveInside(rel);
     const st = await fs.stat(abs);
     if (!st.isFile()) return NextResponse.json({ error: "Not a file" }, { status: 400 });
-    if (st.size > MAX) return NextResponse.json({ error: "File is too large to open here (over 200 MB). Open it from SharePoint." }, { status: 413 });
+    if (st.size > MAX) return NextResponse.json({ error: "File is too large to open here (over 200 MB). Open it from the P: drive." }, { status: 413 });
     const data = await fs.readFile(abs);
     const name = path.basename(abs);
     const type = mimeFor(name);
     const inline = url.searchParams.get("inline") === "1" && /^(image\/|application\/pdf|text\/plain)/.test(type);
-    await prisma.auditLog.create({ data: { userId: actor.id, action: "sharepoint.download", entityType: "SharePointFile", entityId: rel.slice(0, 190), summary: `Opened SharePoint file ${rel}` } });
+    await prisma.auditLog.create({ data: { userId: actor.id, action: "sharepoint.download", entityType: "SharePointFile", entityId: rel.slice(0, 190), summary: `Opened project file ${rel}` } });
     return new NextResponse(new Uint8Array(data), {
       headers: {
         "Content-Type": type,
@@ -36,6 +36,6 @@ export async function GET(req: Request) {
       },
     });
   } catch {
-    return NextResponse.json({ error: "File not found. If it's a OneDrive online-only file, set the folder to \"Always keep on this device\" on the office PC." }, { status: 404 });
+    return NextResponse.json({ error: "File not found. It may have been moved or renamed on the server." }, { status: 404 });
   }
 }

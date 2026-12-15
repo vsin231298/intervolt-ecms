@@ -29,7 +29,7 @@ export function cleanRel(rel: string | null | undefined) {
 export async function resolveInside(rel: string) {
   const root = await fs.realpath(sharePointRoot());
   const abs = await fs.realpath(path.join(root, cleanRel(rel)));
-  if (abs !== root && !abs.startsWith(root + path.sep)) throw new Error("Outside the SharePoint folder");
+  if (abs !== root && !abs.startsWith(root + path.sep)) throw new Error("Outside the project files folder");
   return abs;
 }
 

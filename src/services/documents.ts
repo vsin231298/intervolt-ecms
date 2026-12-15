@@ -182,7 +182,7 @@ export async function linkSharePointFolder(actor: Actor, projectId: string, rel:
   requirePerm(actor, "documents.upload");
   return prisma.$transaction(async (t) => {
     const p = await t.project.update({ where: { id: projectId }, data: { sharePointPath: rel || null } });
-    await audit(t, actor, { action: "project.sharepoint", entityType: "Project", entityId: p.id, projectId: p.id, summary: rel ? `Linked SharePoint folder "${rel}"` : "Unlinked SharePoint folder" });
+    await audit(t, actor, { action: "project.sharepoint", entityType: "Project", entityId: p.id, projectId: p.id, summary: rel ? `Linked project folder "${rel}"` : "Unlinked project folder" });
     return p;
   });
 }

@@ -14,7 +14,7 @@ export default async function JobDocuments({ params, searchParams }: { params: P
   const { id } = await params;
   const sp = await searchParams;
   const base = `/jobs/${id}/documents`;
-  const tabs = <Tabs current={sp.tab === "sharepoint" ? "sharepoint" : "app"} items={[{ key: "app", label: "In the app", href: base }, { key: "sharepoint", label: "SharePoint", href: `${base}?tab=sharepoint` }]} />;
+  const tabs = <Tabs current={sp.tab === "sharepoint" ? "sharepoint" : "app"} items={[{ key: "app", label: "In the app", href: base }, { key: "sharepoint", label: "Project files (P:)", href: `${base}?tab=sharepoint` }]} />;
   if (sp.tab !== "sharepoint") return <div>{tabs}<DocumentLibrary actor={actor} projectId={id} sp={sp} basePath={base} /></div>;
 
   const p = await prisma.project.findUniqueOrThrow({ where: { id }, select: { id: true, number: true, sharePointPath: true } });
@@ -32,8 +32,8 @@ export default async function JobDocuments({ params, searchParams }: { params: P
     <div className="space-y-4">
       {tabs}
       {picking ? (
-        <Card title={p.sharePointPath ? "Change this job's SharePoint folder" : "Link this job to its SharePoint folder"}>
-          <p className="text-sm text-slate-600">Open the job&apos;s folder below and click <b>Use this folder</b>. Only the office sees SharePoint; share single files with the crew from the &quot;In the app&quot; tab.</p>
+        <Card title={p.sharePointPath ? "Change this job's project folder" : "Link this job to its project folder"}>
+          <p className="text-sm text-slate-600">Open the job&apos;s folder below and click <b>Use this folder</b>. Only the office sees these files; share single files with the crew from the &quot;In the app&quot; tab.</p>
           {suggestions.length ? (
             <div className="mt-3 space-y-2">
               <div className="text-sm font-medium">Folders that mention {p.number}:</div>

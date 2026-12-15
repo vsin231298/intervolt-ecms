@@ -80,3 +80,100 @@ const TYPES: Record<string, string> = {
   ".dwg": "application/acad", ".zip": "application/zip",
 };
 export const mimeFor = (name: string) => TYPES[path.extname(name).toLowerCase()] ?? "application/octet-stream";
+
+// ───────────── Changing files (only when the share is mounted read-write) ─────────────
+
+/** True when .env turns on changes (FILESHARE_MODE=rw) and the folder really accepts writes. */
+export async function sharePointWritable() {
+  const mode = (process.env.SHAREPOINT_WRITABLE || "").toLowerCase();
+  if (mode !== "rw" && mode !== "1" && mode !== "true") return false;
+  try {
+    await fs.access(sharePointRoot(), fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const BAD_NAME = /[<>:"/\\|?*\u0000-\u001f]/;
+/** A single file or folder name that Windows accepts. */
+export function cleanName(name: string) {
+  const n = (name ?? "").trim().replace(/[. ]+$/, "");
+  if (!n || n === "." || n === ".." || BAD_NAME.test(n) || n.length > 200) throw new Error(`"${name}" can't be used as a name. Avoid < > : " / \\ | ? *`);
+  if (/^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(n)) throw new Error(`"${name}" is a reserved name in Windows.`);
+  return n;
+}
+
+async function exists(p: string) {
+  try {
+    await fs.lstat(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Save an uploaded file into a folder. Never overwrites: adds " (2)", " (3)"… if the name is taken. */
+export async function spSaveFile(dirRel: string, name: string, data: Buffer) {
+  const dir = await resolveInside(dirRel);
+  const clean = cleanName(path.basename(name.replace(/\\/g, "/")));
+  const ext = path.extname(clean);
+  const stem = clean.slice(0, clean.length - ext.length);
+  let finalName = clean;
+  for (let i = 2; await exists(path.join(dir, finalName)); i++) finalName = `${stem} (${i})${ext}`;
+  await fs.writeFile(path.join(dir, finalName), data, { flag: "wx" });
+  return cleanRel(`${cleanRel(dirRel)}/${finalName}`);
+}
+
+export async function spMakeFolder(dirRel: string, name: string) {
+  const dir = await resolveInside(dirRel);
+  const n = cleanName(name);
+  if (await exists(path.join(dir, n))) throw new Error(`"${n}" already exists here.`);
+  await fs.mkdir(path.join(dir, n));
+  return cleanRel(`${cleanRel(dirRel)}/${n}`);
+}
+
+export async function spRename(rel: string, newName: string) {
+  const abs = await resolveInside(rel);
+  if (abs === (await fs.realpath(sharePointRoot()))) throw new Error("The top folder can't be renamed.");
+  const n = cleanName(newName);
+  const target = path.join(path.dirname(abs), n);
+  if (target === abs) return cleanRel(rel);
+  if ((await exists(target)) && target.toLowerCase() !== abs.toLowerCase()) throw new Error(`"${n}" already exists in that folder.`);
+  await fs.rename(abs, target);
+  return cleanRel(`${path.posix.dirname(cleanRel(rel)).replace(/^\.$/, "")}/${n}`);
+}
+
+export async function spMove(rel: string, destDirRel: string) {
+  const abs = await resolveInside(rel);
+  const root = await fs.realpath(sharePointRoot());
+  if (abs === root) throw new Error("The top folder can't be moved.");
+  let dest: string;
+  try {
+    dest = await resolveInside(destDirRel);
+  } catch {
+    throw new Error(`Folder "${cleanRel(destDirRel) || "Project files"}" wasn't found.`);
+  }
+  if (!(await fs.stat(dest)).isDirectory()) throw new Error("Pick a folder to move it into.");
+  if (dest === abs || dest.startsWith(abs + path.sep)) throw new Error("A folder can't be moved into itself.");
+  const target = path.join(dest, path.basename(abs));
+  if (target === abs) return cleanRel(rel);
+  if (await exists(target)) throw new Error(`"${path.basename(abs)}" already exists in that folder.`);
+  await fs.rename(abs, target);
+  return cleanRel(`${cleanRel(destDirRel)}/${path.basename(abs)}`);
+}
+
+/** Delete a file, or a folder only once it's empty (so a whole job folder can't go in one click). */
+export async function spDelete(rel: string) {
+  const abs = await resolveInside(rel);
+  if (abs === (await fs.realpath(sharePointRoot()))) throw new Error("The top folder can't be deleted.");
+  const st = await fs.lstat(abs);
+  if (st.isDirectory()) {
+    const left = (await fs.readdir(abs)).filter((n) => !hidden(n));
+    if (left.length) throw new Error(`"${path.basename(abs)}" still has ${left.length} item(s) in it. Delete or move those first.`);
+    await fs.rm(abs, { recursive: true });
+    return "folder" as const;
+  }
+  await fs.unlink(abs);
+  return "file" as const;
+}

@@ -35,10 +35,11 @@ services:
       DATABASE_URL: postgresql://intervolt:${POSTGRES_PASSWORD}@db:5432/intervolt
       STORAGE_LOCAL_DIR: /app/storage
       SHAREPOINT_LOCAL_DIR: /app/sharepoint
+      SHAREPOINT_WRITABLE: ${FILESHARE_MODE:-ro}
     volumes:
       - files:/app/storage
-      # SharePoint as synced by OneDrive on this PC (read-only). Set SHAREPOINT_DIR in .env.
-      - ${SHAREPOINT_DIR:-./sharepoint-not-set}:/app/sharepoint:ro
+      # Project files folder on this PC. Set SHAREPOINT_DIR in .env. Read-only unless FILESHARE_MODE=rw.
+      - ${SHAREPOINT_DIR:-./sharepoint-not-set}:/app/sharepoint:${FILESHARE_MODE:-ro}
     ports:
       - "${APP_PORT:-3000}:3000"
 

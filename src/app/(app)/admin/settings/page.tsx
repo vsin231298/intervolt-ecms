@@ -34,10 +34,14 @@ const GROUPS: { title: string; note?: string; keys: { key: SettingKey; label: st
     { key: "invite.message", label: "Invite message", multiline: true },
     { key: "invite.resetMessage", label: "New-password link message", hint: "Sent with \"Send set-password link\" (lost invite or forgotten password)", multiline: true },
   ] },
-  { title: "Email reminders", note: "Anything in someone's bell (work order needed, schedule change, material update...) that they haven't opened is also emailed to them, from the address in .env. One email per check, listing everything unread. Needs email set up.", keys: [
+  { title: "Email reminders", note: "Important bell notifications that someone hasn't opened are also emailed to them, from the address in .env. Everything else stays in the app only. Several items go in one email, and each person gets at most the daily limit below. Needs email set up.", keys: [
     { key: "email.remindCrew", label: "Email reminders to field staff (Electrician role)" },
     { key: "email.remindOffice", label: "Email reminders to office staff (Admin and PM Team)" },
     { key: "email.remindAfterMinutes", label: "Email a notification if still unread after (minutes)" },
+    { key: "email.sendWorkOrders", label: "Email: work order needed / still missing, and \"you're lead, fill the work order\"" },
+    { key: "email.sendSchedule", label: "Email: schedule changes and new job assignments" },
+    { key: "email.sendEverythingElse", label: "Email: everything else (materials, time off, tasks, announcements...)" },
+    { key: "email.maxPerDay", label: "Most emails one person can get per day" },
     { key: "reminders.workOrderRequestDaily", label: "Remind every day about a work order that's still missing", hint: "Until they submit it or the office cancels the request" },
   ] },
   { title: "Procurement", keys: [

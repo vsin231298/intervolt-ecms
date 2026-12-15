@@ -105,12 +105,22 @@ export async function letterheadPdf(d: LetterDoc): Promise<Buffer> {
     doc.moveDown(1);
   }
 
-  if (d.notes?.trim()) {
-    ensure(40);
-    doc.font("Helvetica-Bold").fontSize(10).fillColor("#000").text("Notes", L, doc.y);
-    doc.font("Helvetica").fontSize(9.5).text(d.notes.trim(), L, doc.y + 2, { width: W, lineGap: 1.5 });
-    doc.moveDown(1);
-  }
+  // Notes and the price section sit together at the bottom of the last page, just above the footer.
+  const notes = d.notes?.trim() ?? "";
+  doc.font("Helvetica").fontSize(9.5);
+  const notesH = notes ? 16 + doc.heightOfString(notes, { width: W, lineGap: 1.5 }) + 12 : 0;
+  const drawNotes = () => {
+    if (!notes) return;
+    const ny = doc.y;
+    doc.font("Helvetica-Bold").fontSize(10).fillColor("#000").text("Notes", L, ny);
+    doc.font("Helvetica").fontSize(9.5).text(notes, L, ny + 16, { width: W, lineGap: 1.5 });
+    doc.y = ny + notesH;
+  };
+  const pinBottom = (h: number) => {
+    if (h > bottom - 70) return;
+    if (doc.y + h > bottom) doc.addPage();
+    doc.y = Math.max(doc.y, bottom - h);
+  };
 
   const lines = (d.lines ?? []).filter((l) => l.description.trim() || l.amount);
   if (lines.length) {
@@ -142,10 +152,8 @@ export async function letterheadPdf(d: LetterDoc): Promise<Buffer> {
       : [["Total (plus HST)", money(t.subtotal), true]];
     // The price section sits at the bottom of the last page, just above the footer.
     const blockH = 20 + lines.reduce((a, l) => a + heightOf(cellsOf(l)) + 2, 0) + 6 + rows.reduce((a, r) => a + (r[2] ? 17 : 14), 0) + 6;
-    if (blockH <= bottom - 70) {
-      if (doc.y + blockH > bottom) doc.addPage();
-      doc.y = Math.max(doc.y, bottom - blockH);
-    }
+    pinBottom(blockH + notesH);
+    drawNotes();
     head();
     for (const l of lines) {
       const cells = cellsOf(l);
@@ -173,6 +181,11 @@ export async function letterheadPdf(d: LetterDoc): Promise<Buffer> {
       if (strong) doc.moveTo(R - 105, ty - 3).lineTo(R, ty - 3).lineWidth(0.8).strokeColor("#000").stroke();
       doc.y = ty + (strong ? 17 : 14);
     }
+  }
+
+  if (!lines.length && notes) {
+    pinBottom(notesH);
+    drawNotes();
   }
 
   // Footer on every page

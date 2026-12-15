@@ -33,7 +33,7 @@ export default async function JobDocuments({ params, searchParams }: { params: P
       {tabs}
       {picking ? (
         <Card title={p.sharePointPath ? "Change this job's project folder" : "Link this job to its project folder"}>
-          <p className="text-sm text-slate-600">Open the job&apos;s folder below and click <b>Use this folder</b>. Only the office sees these files; share single files with the crew from the &quot;In the app&quot; tab.</p>
+          <p className="text-sm text-slate-600">Open the job&apos;s folder below and click <b>Use this folder</b>. Only the office sees these files; share single files with the crew, or send them to anyone with <b>Send to…</b>.</p>
           {suggestions.length ? (
             <div className="mt-3 space-y-2">
               <div className="text-sm font-medium">Folders that mention {p.number}:</div>
@@ -44,11 +44,16 @@ export default async function JobDocuments({ params, searchParams }: { params: P
         </Card>
       ) : null}
       <SharePointBrowser top={picking ? "" : p.sharePointPath!} rel={sp.path ?? (picking ? "" : p.sharePointPath!)} href={href}
-        fileAction={canLink && !picking ? (rel) => (
-          <ActionForm action={shareSharePointFileAction}>
-            <input type="hidden" name="projectId" value={id} /><input type="hidden" name="path" value={rel} />
-            <Submit className="btn btn-ghost btn-sm whitespace-nowrap text-xs" pendingText="…">Share with crew</Submit>
-          </ActionForm>
+        fileAction={!picking ? (rel) => (
+          <div className="flex items-center gap-1">
+            {canLink ? (
+              <ActionForm action={shareSharePointFileAction}>
+                <input type="hidden" name="projectId" value={id} /><input type="hidden" name="path" value={rel} />
+                <Submit className="btn btn-ghost btn-sm whitespace-nowrap text-xs" pendingText="…">Share with crew</Submit>
+              </ActionForm>
+            ) : null}
+            <Link className="btn btn-ghost btn-sm whitespace-nowrap text-xs" href={`/send-document?path=${encodeURIComponent(rel)}&job=${id}&back=${encodeURIComponent(href(rel.split("/").slice(0, -1).join("/")))}`}>Send to…</Link>
+          </div>
         ) : undefined}
         actions={(rel) => picking ? useHere(rel) : canLink ? <Link className="btn btn-ghost btn-sm" href={`${base}?tab=sharepoint&pick=1&path=${encodeURIComponent(p.sharePointPath!)}`}>Change folder</Link> : null} />
     </div>

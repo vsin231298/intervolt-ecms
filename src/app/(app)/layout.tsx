@@ -53,6 +53,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   add(clocksIn, { href: "/time-off", label: office ? "My Time Off" : "Time Off", icon: "CalendarX", section: "People & Time" });
   add(true, { href: "/announcements", label: "Announcements", icon: "Megaphone", section: "People & Time", badge: annUnread || undefined });
   add(true, { href: "/messages", label: "Messages", icon: "MessageSquare", section: "People & Time", badge: msgUnread || undefined });
+  add(!office, { href: "/my-documents", label: "My Documents", icon: "FolderOpen", section: "People & Time" });
   add(can(r, "financials.view"), { href: "/finance", label: "Finance", icon: "Wallet", section: "Company" });
   add(can(r, "documents.view") || can(r, "company.documents"), { href: "/documents", label: "Documents", icon: "FolderOpen", section: "Company" });
   add(can(r, "jobs.view"), { href: "/directory", label: "Clients & Suppliers", icon: "Building2", section: "Company" });

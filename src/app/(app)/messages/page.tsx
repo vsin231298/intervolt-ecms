@@ -14,7 +14,7 @@ export default async function MessagesPage() {
           <h1 className="text-xl font-semibold">Messages</h1>
           <p className="text-sm text-slate-500">Chat with the office and your co-workers.</p>
         </div>
-        <Link href="/messages/new" className="btn btn-primary">New message</Link>
+        <div className="flex gap-2"><Link href="/my-documents" className="btn btn-secondary">📎 Documents</Link><Link href="/messages/new" className="btn btn-primary">New message</Link></div>
       </div>
       {list.length === 0 ? <Empty>No messages yet.</Empty> : (
         <ul className="card divide-y divide-slate-100">{list.map((c) => (

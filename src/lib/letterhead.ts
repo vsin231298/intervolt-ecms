@@ -180,10 +180,10 @@ export async function letterheadPdf(d: LetterDoc): Promise<Buffer> {
   for (let i = range.start; i < range.start + range.count; i++) {
     doc.switchToPage(i);
     doc.page.margins.bottom = 0; // writing below the margin must not start a new page
-    const fy = doc.page.height - 62;
-    doc.font("Helvetica-Bold").fontSize(9).fillColor("#000");
-    LETTERHEAD_FOOTER.forEach((t, j) => doc.text(t, L, fy + j * 13, { width: W, align: "center", lineBreak: false }));
-    if (range.count > 1) doc.font("Helvetica").fontSize(7).fillColor("#64748b").text(`Page ${i + 1} of ${range.count}`, L, fy + 30, { width: W, align: "right", lineBreak: false });
+    const fy = doc.page.height - 66;
+    doc.font("Helvetica-Bold").fontSize(11).fillColor("#000");
+    LETTERHEAD_FOOTER.forEach((t, j) => doc.text(t, L - 20, fy + j * 16, { width: W + 40, align: "center", lineBreak: false }));
+    if (range.count > 1) doc.font("Helvetica").fontSize(7).fillColor("#64748b").text(`Page ${i + 1} of ${range.count}`, L, fy + 34, { width: W, align: "right", lineBreak: false });
   }
   doc.end();
   return done;

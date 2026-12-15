@@ -7,7 +7,7 @@ import { requirePerm, type Actor } from "@/lib/actor";
 import { audit } from "@/lib/audit";
 import { NotFoundError, UserError, assert } from "@/lib/errors";
 import { addDays, TZ } from "@/lib/dates";
-import { nextWorkOrderNumber } from "@/lib/numbering";
+import { bumpCounterTo, canonicalWorkOrderNumber, nextWorkOrderNumber } from "@/lib/numbering";
 
 const OPEN = ["ACTIVATION", "EXECUTION", "CLOSEOUT"] as const;
 const SMALL = ["SERVICE", "SMALL_JOB"] as const;
@@ -166,5 +166,46 @@ export async function fileWorkOrder(actor: Actor, signoffId: string, target: str
     const moveIds = clocks.filter((c) => localDay(c.clockInAt).getTime() === day.getTime()).map((c) => c.id);
     await t.clockEntry.updateMany({ where: { id: { in: moveIds } }, data: { projectId: to.id } });
     return done(to.id, `Visit moved from ${src.number} to ${to.number}`);
+  });
+}
+
+/**
+ * Admin only: give a job a work order number, or correct it. If another job already has that number,
+ * merge=true files this job's visits, hours, photos and documents under it and closes this one.
+ */
+export async function changeWorkOrderNumber(actor: Actor, projectId: string, raw: string, merge = false) {
+  if (actor.role !== "ADMIN") throw new UserError("Only an admin can change work order numbers.");
+  assert(raw.trim(), "Type the work order number.");
+  return tx(async (t) => {
+    const src = await t.project.findUnique({ where: { id: projectId } });
+    if (!src) throw new NotFoundError("Job");
+    const number = await canonicalWorkOrderNumber(t, raw);
+    assert(number.length <= 40 && /^[A-Z0-9][A-Z0-9-]*$/.test(number), `"${raw}" isn't a valid work order number.`);
+    if (number === src.number) return { projectId, message: `${number} is already this job's number.` };
+    const to = await t.project.findUnique({ where: { number } });
+    if (!to) {
+      await t.project.update({ where: { id: src.id }, data: { number, pendingReview: false } });
+      await bumpCounterTo(t, number);
+      await t.stageHistory.create({ data: { projectId: src.id, toStage: src.stage, byId: actor.id, note: `Work order number changed from ${src.number} to ${number}` } });
+      await audit(t, actor, { action: "project.renumber", entityType: "Project", entityId: src.id, projectId: src.id, summary: `${src.number} is now ${number}`, before: { number: src.number }, after: { number } });
+      return { projectId: src.id, message: `This job is now ${number}.` };
+    }
+    if (!merge) throw new UserError(`${number} is already used by "${to.name}". Tick "If that number is already a job, add this one to it" to put this job's visits under it.`);
+    assert(to.mergedIntoId == null, `${number} was itself merged into another job. Use that job's number.`);
+    const pid = { projectId: src.id };
+    await t.clockEntry.updateMany({ where: pid, data: { projectId: to.id } });
+    await t.timeEntry.updateMany({ where: pid, data: { projectId: to.id } });
+    await t.workOrderSignoff.updateMany({ where: pid, data: { projectId: to.id } });
+    await t.workOrderRequest.updateMany({ where: pid, data: { projectId: to.id } });
+    await t.fieldUpdate.updateMany({ where: pid, data: { projectId: to.id } });
+    await t.materialUsage.updateMany({ where: pid, data: { projectId: to.id, materialItemId: null } });
+    await moveDocs(t, { id: { in: (await t.document.findMany({ where: pid, select: { id: true } })).map((d) => d.id) } }, to.id);
+    for (const m of await t.projectMember.findMany({ where: pid })) {
+      await t.projectMember.upsert({ where: { projectId_userId: { projectId: to.id, userId: m.userId } }, create: { projectId: to.id, userId: m.userId, roleLabel: m.roleLabel }, update: {} });
+    }
+    await t.project.update({ where: { id: src.id }, data: { stage: "CLOSED", closeReason: "MERGED", closedAt: new Date(), pendingReview: false, mergedIntoId: to.id } });
+    await t.stageHistory.create({ data: { projectId: src.id, fromStage: src.stage, toStage: "CLOSED", byId: actor.id, note: `Added to ${to.number}` } });
+    await audit(t, actor, { action: "project.merge", entityType: "Project", entityId: src.id, projectId: to.id, summary: `${src.number} added to ${to.number}` });
+    return { projectId: to.id, message: `Added to ${to.number}.` };
   });
 }

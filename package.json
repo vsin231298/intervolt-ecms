@@ -16,7 +16,8 @@
     "test": "vitest run",
     "backup": "bash scripts/backup.sh",
     "demo": "tsx scripts/demo-data.ts",
-    "import:past-hours": "tsx scripts/import-past-timesheets.ts"
+    "import:past-hours": "tsx scripts/import-past-timesheets.ts",
+    "import:work-orders": "tsx scripts/import-work-orders.ts"
   },
   "prisma": {
     "seed": "tsx scripts/setup.ts"

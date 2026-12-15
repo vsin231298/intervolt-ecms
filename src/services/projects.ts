@@ -5,7 +5,7 @@ import { requirePerm, type Actor } from "@/lib/actor";
 import { audit } from "@/lib/audit";
 import { NotFoundError, UserError, assert } from "@/lib/errors";
 import { zDate, zDateTime, zId, zOptDate, zOptDateTime, zOptId, zOptMoney, zOptText, zText } from "@/lib/forms";
-import { nextWorkOrderNumber } from "@/lib/numbering";
+import { chooseWorkOrderNumber } from "@/lib/numbering";
 import { notifyUsers } from "@/lib/notify";
 import { changeStage } from "@/lib/workflow";
 import { getSetting, type CloseoutTemplateItem } from "@/lib/settings";
@@ -34,10 +34,10 @@ export const leadSchema = z.object({
 });
 export type LeadInput = z.infer<typeof leadSchema>;
 
-export async function createLead(actor: Actor, input: LeadInput) {
+export async function createLead(actor: Actor, input: LeadInput, woNumber?: string) {
   requirePerm(actor, "leads.edit");
   return tx(async (t) => {
-    const number = await nextWorkOrderNumber(t);
+    const number = await chooseWorkOrderNumber(t, actor, woNumber);
     const p = await t.project.create({
       data: { ...input, number, jobType: "PROJECT", stage: "OPPORTUNITY", holdbackPercent: await getSetting("billing.holdbackPercent", t) },
     });
@@ -188,10 +188,10 @@ export const directJobSchema = z.object({
 });
 
 /** Small jobs and service calls skip the tender stages and start as active jobs. */
-export async function createDirectJob(actor: Actor, input: z.infer<typeof directJobSchema>) {
+export async function createDirectJob(actor: Actor, input: z.infer<typeof directJobSchema>, woNumber?: string) {
   requirePerm(actor, "jobs.create");
   return tx(async (t) => {
-    const number = await nextWorkOrderNumber(t);
+    const number = await chooseWorkOrderNumber(t, actor, woNumber);
     const { clientPoNumber, contractValue, ...rest } = input;
     const p = await t.project.create({
       data: {

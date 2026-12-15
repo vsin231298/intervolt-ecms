@@ -3,6 +3,7 @@ import { orgOptions, userOptions } from "@/lib/lookups";
 import { isoDate, today } from "@/lib/dates";
 import { Card, Field, Options, PageHeader } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/ActionForm";
+import { WoNumberField } from "@/components/WoNumberField";
 import { createDirectJobAction } from "@/app/actions/jobs";
 
 export const metadata = { title: "New work order" };
@@ -21,6 +22,8 @@ export default async function NewJobPage({ searchParams }: { searchParams: Promi
             <label className="flex items-center gap-2"><input type="radio" name="jobType" value="SMALL_JOB" defaultChecked={type === "SMALL_JOB"} /> Small job / minor work order</label>
           </fieldset>
           <div className="grid gap-4 sm:grid-cols-2">
+            <WoNumberField role={user.role} />
+            <div className="hidden sm:block" />
             <Field label="Job name / problem description *" className="sm:col-span-2"><input name="name" required className="input" /></Field>
             <Field label="Client"><select name="clientId" className="input"><Options items={clients} /></select></Field>
             <Field label="Project manager"><select name="projectManagerId" className="input" defaultValue={user.role === "PROJECT_MANAGER" ? user.id : ""}><Options items={pms} /></select></Field>

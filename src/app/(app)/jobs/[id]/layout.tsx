@@ -3,11 +3,13 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { CLOSE_REASON_LABELS, JOB_TYPE_LABELS, STAGE_LABELS } from "@/lib/workflow";
-import { Badge, StatusBadge } from "@/components/ui";
+import { Badge, Notice, StatusBadge } from "@/components/ui";
+import { ActionForm, Submit } from "@/components/ActionForm";
+import { changeWoNumberAction } from "@/app/actions/jobs";
 import { JobTabs } from "@/components/JobTabs";
 
 export default async function JobLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
-  await requireUser("jobs.view");
+  const user = await requireUser("jobs.view");
   const { id } = await params;
   const p = await prisma.project.findUnique({
     where: { id },
@@ -64,6 +66,18 @@ export default async function JobLayout({ children, params }: { children: React.
           {p.location ? <> · {p.location}</> : null}
           {p.projectManager ? <> · PM {p.projectManager.name}</> : null}
         </div>
+        {p.number.startsWith("NO-WO-") ? <div className="mt-2"><Notice tone="amber">This job has no work order number yet.{user.role === "ADMIN" ? " Use Change WO # to tag it." : " An admin can tag it."}</Notice></div> : null}
+        {user.role === "ADMIN" && !p.mergedIntoId ? (
+          <details className="mt-2 text-sm">
+            <summary className="link cursor-pointer">Change WO #</summary>
+            <ActionForm action={changeWoNumberAction} className="mt-2 flex max-w-xl flex-wrap items-end gap-2" resetOnSuccess={false}>
+              <input type="hidden" name="projectId" value={p.id} />
+              <label className="block"><span className="label">Work order number</span><input name="number" required defaultValue={p.number.startsWith("NO-WO-") ? "VOLT-WO-" : p.number} className="input font-mono" /></label>
+              <label className="flex items-center gap-2 pb-2 text-xs"><input type="checkbox" name="merge" /> If that number is already a job, add this one to it</label>
+              <Submit className="btn btn-primary btn-sm">Save</Submit>
+            </ActionForm>
+          </details>
+        ) : null}
       </div>
       <JobTabs tabs={tabs} />
       {children}

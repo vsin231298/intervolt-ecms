@@ -11,7 +11,7 @@ import { filesFrom } from "@/lib/action";
 
 export async function createLeadAction(_p: ActionState, fd: FormData) {
   return run(fd, async (actor, d, fd) => {
-    const p = await projects.createLead(actor, projects.leadSchema.parse(d));
+    const p = await projects.createLead(actor, projects.leadSchema.parse(d), str(d.woNumber));
     for (const f of await filesFrom(fd, "files")) {
       await uploadDocument(actor, { projectId: p.id, module: "TENDER", category: str(d.docCategory) || "Tender document" }, f);
     }
@@ -21,7 +21,7 @@ export async function createLeadAction(_p: ActionState, fd: FormData) {
 
 export async function createDirectJobAction(_p: ActionState, fd: FormData) {
   return run(fd, async (actor, d) => {
-    const p = await projects.createDirectJob(actor, projects.directJobSchema.parse(d));
+    const p = await projects.createDirectJob(actor, projects.directJobSchema.parse(d), str(d.woNumber));
     return { redirectTo: `/jobs/${p.id}` };
   });
 }
@@ -113,5 +113,13 @@ export async function startExecutionAction(_p: ActionState, fd: FormData) {
   return run(fd, async (actor, d) => {
     await sub.startExecution(actor, str(d.projectId));
     return "Job is now in progress.";
+  });
+}
+
+export async function changeWoNumberAction(_p: ActionState, fd: FormData) {
+  return run(fd, async (actor, d) => {
+    const { changeWorkOrderNumber } = await import("@/services/workorders");
+    const r = await changeWorkOrderNumber(actor, str(d.projectId), str(d.number), str(d.merge) === "on");
+    return r.projectId !== str(d.projectId) ? { redirectTo: `/jobs/${r.projectId}` } : r.message;
   });
 }

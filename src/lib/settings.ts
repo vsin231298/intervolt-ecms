@@ -11,6 +11,8 @@ export const SETTING_DEFAULTS = {
   "company.email": "",
   "company.hstNumber": "",
   "numbering.workOrderPrefix": "WO",
+  /** "yearly" = WO-2026-0001 (restarts each year), "continuous" = VOLT-WO-000828 (one running number) */
+  "numbering.workOrderStyle": "yearly",
   "tax.percent": 13,
   "billing.holdbackPercent": 10,
   "billing.paymentTermsDays": 30,

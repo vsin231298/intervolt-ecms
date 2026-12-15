@@ -1397,6 +1397,8 @@ model Notification {
   projectId String?
   dedupeKey String?
   readAt    DateTime?
+  /// When it was emailed as a reminder (unread for a while)
+  emailedAt DateTime?
   createdAt DateTime  @default(now())
 
   @@unique([userId, dedupeKey])

@@ -18,7 +18,7 @@ export default async function OrgPage({ params }: { params: Promise<{ id: string
     where: { id },
     include: {
       contacts: { orderBy: { name: "asc" } },
-      clientProjects: { orderBy: { createdAt: "desc" }, take: 50 },
+      clientProjects: { orderBy: { number: "desc" }, take: 1000 },
       consultantProjects: { orderBy: { createdAt: "desc" }, take: 50 },
       gcProjects: { orderBy: { createdAt: "desc" }, take: 50 },
       purchaseOrders: { include: { project: true }, orderBy: { createdAt: "desc" }, take: 50 },
@@ -59,7 +59,7 @@ export default async function OrgPage({ params }: { params: Promise<{ id: string
       </Card>
 
       {projects.length ? (
-        <Card title="Jobs" bodyClass="overflow-x-auto">
+        <Card title={`Jobs (${projects.length})`} bodyClass="overflow-x-auto">
           <table className="table">
             <thead><tr><th>WO #</th><th>Job</th><th>Role</th><th>Stage</th></tr></thead>
             <tbody>{projects.map(({ p, as }) => <tr key={p.id + as}><td className="font-mono text-xs"><Link className="link" href={`/jobs/${p.id}`}>{p.number}</Link></td><td>{p.name}</td><td>{as}</td><td><StatusBadge status={p.stage} label={STAGE_LABELS[p.stage]} /></td></tr>)}</tbody>

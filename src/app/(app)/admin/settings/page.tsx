@@ -9,7 +9,8 @@ const GROUPS: { title: string; note?: string; keys: { key: SettingKey; label: st
   { title: "Company", keys: [
     { key: "company.name", label: "Company name" }, { key: "company.address", label: "Address (shown on invoices, POs)" },
     { key: "company.phone", label: "Phone" }, { key: "company.email", label: "Email" }, { key: "company.hstNumber", label: "HST registration #" },
-    { key: "numbering.workOrderPrefix", label: "Work order prefix", hint: "Numbers look like WO-2026-0001" },
+    { key: "numbering.workOrderPrefix", label: "Work order prefix", hint: "e.g. VOLT-WO" },
+    { key: "numbering.workOrderStyle", label: "Work order numbering", hint: "continuous = one running number (VOLT-WO-000828), yearly = restarts each year (WO-2026-0001)" },
   ] },
   { title: "Billing", note: "Assumptions pending confirmation: 13% HST (Ontario), 10% holdback, net 30, draws due on the 25th.", keys: [
     { key: "tax.percent", label: "Sales tax %" }, { key: "billing.holdbackPercent", label: "Default holdback %", hint: "Applied to new jobs; each job can override" },

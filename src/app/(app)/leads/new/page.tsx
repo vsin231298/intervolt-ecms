@@ -2,13 +2,14 @@ import { requireUser } from "@/lib/auth";
 import { orgOptions } from "@/lib/lookups";
 import { Card, Field, Options, PageHeader } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/ActionForm";
+import { WoNumberField } from "@/components/WoNumberField";
 import { createLeadAction } from "@/app/actions/jobs";
 import { isoDate, today } from "@/lib/dates";
 
 export const metadata = { title: "New lead" };
 
 export default async function NewLeadPage() {
-  await requireUser("leads.edit");
+  const user = await requireUser("leads.edit");
   const [clients, consultants, gcs] = await Promise.all([orgOptions(["CLIENT", "GENERAL_CONTRACTOR"]), orgOptions(["CONSULTANT"]), orgOptions(["GENERAL_CONTRACTOR"])]);
   return (
     <div className="max-w-4xl">
@@ -16,6 +17,8 @@ export default async function NewLeadPage() {
       <Card>
         <ActionForm action={createLeadAction} className="space-y-5" resetOnSuccess={false}>
           <div className="grid gap-4 sm:grid-cols-2">
+            <WoNumberField role={user.role} />
+            <div className="hidden sm:block" />
             <Field label="Project name *" className="sm:col-span-2"><input name="name" required maxLength={200} className="input" /></Field>
             <Field label="Client"><select name="clientId" className="input"><Options items={clients} /></select></Field>
             <Field label="Client / tender reference #"><input name="clientProjectNo" className="input" /></Field>

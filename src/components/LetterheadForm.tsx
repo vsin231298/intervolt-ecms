@@ -109,7 +109,6 @@ export function LetterheadForm({ jobs, initial }: { jobs: Job[]; initial: Letter
       </div>
 
       <label className="block"><span className="label">Notes / exclusions (optional)</span><textarea name="notes" rows={3} className="input" defaultValue={initial.notes ?? ""} /></label>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="signature" defaultChecked={initial.signature ?? true} /> Add a client sign-off line (Accepted by, Date, PO #)</label>
 
       <button className="btn btn-primary">Make PDF</button>
       <p className="text-xs text-slate-500">The PDF opens in a new tab, ready to save, print or email. Nothing is saved in the app.</p>

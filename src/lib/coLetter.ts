@@ -27,6 +27,6 @@ export function coLetter(co: Co) {
     lines,
     hstPercent: null as number | null,
     notes: co.scheduleImpactDays ? `Schedule impact: ${co.scheduleImpactDays} working day(s).` : "",
-    signature: true,
+    signature: false,
   };
 }

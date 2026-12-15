@@ -52,7 +52,7 @@ export default async function FieldJob({ params }: { params: Promise<{ projectId
     prisma.project.findUniqueOrThrow({ where: { id: projectId }, include: { client: true, projectManager: true } }),
     worker ? prisma.clockEntry.findFirst({ where: { workerId: worker.id, clockOutAt: null }, include: { project: true } }) : null,
     prisma.document.findMany({
-      where: { projectId, OR: [{ module: { in: ["SHOP_DRAWING", "TENDER", "CONTRACT", "GENERAL"] } }, { category: { in: ["Drawings", "Drawing", "Specification", "Scope", "Shop drawing"] } }], versions: { some: {} } },
+      where: { projectId, sharedWithCrew: true, versions: { some: {} } }, // only what the office shared
       include: { versions: { orderBy: { revision: "desc" }, take: 3 } },
       orderBy: { updatedAt: "desc" },
       take: 40,
@@ -120,9 +120,9 @@ export default async function FieldJob({ params }: { params: Promise<{ projectId
         ) : null}
       </Card>
 
-      <Card title="Scope & drawings">
+      <Card title="Scope & documents">
         {p.scope || p.description ? <p className="mb-3 whitespace-pre-line text-sm">{p.scope ?? p.description}</p> : null}
-        {drawingRows.length === 0 ? <p className="text-sm text-slate-500">No drawings uploaded.</p> : (
+        {drawingRows.length === 0 ? <p className="text-sm text-slate-500">No documents shared for this job.</p> : (
           <ul className="space-y-2 text-sm">
             {drawingRows.map(({ d, v }) => (
               <li key={d.id} className="flex items-center gap-2">

@@ -523,6 +523,8 @@ model Document {
   workerId   String?
   worker     Worker?           @relation(fields: [workerId], references: [id])
   expiresAt  DateTime?         @db.Date
+  /// Field staff only see job documents the office has shared with them
+  sharedWithCrew Boolean       @default(false)
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
   versions   DocumentVersion[]

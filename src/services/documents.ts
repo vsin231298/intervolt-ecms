@@ -9,6 +9,7 @@ import type { ApprovalStatus } from "@prisma/client";
 export type UploadFile = { name: string; type: string; data: Buffer };
 
 export type UploadMeta = {
+  sharedWithCrew?: boolean;
   projectId?: string | null;
   folderId?: string | null;
   module: string;
@@ -64,6 +65,7 @@ export async function uploadDocument(actor: Actor, meta: UploadMeta, file: Uploa
           entityId: meta.entityId,
           workerId: meta.workerId ?? null,
           expiresAt: meta.expiresAt ?? null,
+          sharedWithCrew: !!meta.sharedWithCrew,
         },
       });
       docId = doc.id;
@@ -155,12 +157,24 @@ export async function readVersionForDownload(actor: Actor, versionId: string) {
   if (!v) throw new NotFoundError("File");
   if (!can(actor.role, "documents.view")) {
     assert(v.document.projectId, "Not permitted.");
+    // Field staff: only documents the office shared with the crew, or files they uploaded themselves.
+    if (!v.document.sharedWithCrew && v.uploadedById !== actor.id) throw new ForbiddenError();
     const ok = await isAssignedToProject(actor, v.document.projectId!);
     if (!ok) throw new ForbiddenError();
   }
   if (!v.document.projectId && !can(actor.role, "company.documents") && !can(actor.role, "documents.view")) throw new ForbiddenError();
   const data = await storage().get(v.storageKey);
   return { version: v, data };
+}
+
+/** Office decides which job documents the crew can open on their phones. */
+export async function setCrewShare(actor: Actor, documentId: string, shared: boolean) {
+  requirePerm(actor, "documents.upload");
+  return prisma.$transaction(async (t) => {
+    const d = await t.document.update({ where: { id: documentId }, data: { sharedWithCrew: shared } });
+    await audit(t, actor, { action: shared ? "document.share.crew" : "document.unshare.crew", entityType: "Document", entityId: d.id, projectId: d.projectId, summary: `${shared ? "Shared" : "Stopped sharing"} "${d.title}" with the crew` });
+    return d;
+  });
 }
 
 export async function isAssignedToProject(actor: Actor, projectId: string) {

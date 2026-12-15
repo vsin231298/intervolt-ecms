@@ -3,7 +3,7 @@
 import { run, str, filesFrom, type ActionState } from "@/lib/action";
 import { parseDate } from "@/lib/dates";
 import { UserError } from "@/lib/errors";
-import { setVersionApproval, uploadDocument } from "@/services/documents";
+import { setCrewShare, setVersionApproval, uploadDocument } from "@/services/documents";
 
 export async function uploadAction(_p: ActionState, fd: FormData) {
   return run(fd, async (actor, d, fd) => {
@@ -22,6 +22,7 @@ export async function uploadAction(_p: ActionState, fd: FormData) {
         note: str(d.note) || undefined,
         workerId: str(d.workerId) || null,
         expiresAt: parseDate(str(d.expiresAt)),
+        sharedWithCrew: d.sharedWithCrew === "on",
       }, f);
     }
     return `${files.length} file(s) uploaded.`;
@@ -30,4 +31,12 @@ export async function uploadAction(_p: ActionState, fd: FormData) {
 
 export async function approvalAction(_p: ActionState, fd: FormData) {
   return run(fd, async (actor, d) => void (await setVersionApproval(actor, str(d.versionId), str(d.status) as "APPROVED")));
+}
+
+export async function crewShareAction(_p: ActionState, fd: FormData) {
+  return run(fd, async (actor, d) => {
+    const on = str(d.shared) === "1";
+    await setCrewShare(actor, str(d.documentId), on);
+    return on ? "Shared with the crew." : "Hidden from the crew.";
+  });
 }

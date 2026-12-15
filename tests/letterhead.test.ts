@@ -9,7 +9,7 @@ describe("letterhead PDF", () => {
   });
   it("makes a PDF even with many lines (one footer per page, no blank pages)", async () => {
     const lines = Array.from({ length: 60 }, (_, i) => ({ description: `Line ${i + 1}`, qty: 1, unit: "ea", unitPrice: 10, amount: 10 }));
-    const pdf = await letterheadPdf({ title: "Change Order", to: "Client", date: "December 15, 2026", lines, hstPercent: 13, signature: true });
+    const pdf = await letterheadPdf({ title: "Change Order", to: "Client", date: "December 15, 2026", lines, hstPercent: 13 });
     expect(pdf.subarray(0, 5).toString()).toBe("%PDF-");
     const pages = (pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length;
     expect(pages).toBeGreaterThanOrEqual(2);

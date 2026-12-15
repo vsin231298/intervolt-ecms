@@ -23,7 +23,6 @@ export type LetterDoc = {
   lines?: LetterLine[];
   hstPercent?: number | null; // null / 0 = no tax line
   notes?: string;
-  signature?: boolean;
 };
 
 const NAVY = "#000000";
@@ -106,6 +105,13 @@ export async function letterheadPdf(d: LetterDoc): Promise<Buffer> {
     doc.moveDown(1);
   }
 
+  if (d.notes?.trim()) {
+    ensure(40);
+    doc.font("Helvetica-Bold").fontSize(10).fillColor("#000").text("Notes", L, doc.y);
+    doc.font("Helvetica").fontSize(9.5).text(d.notes.trim(), L, doc.y + 2, { width: W, lineGap: 1.5 });
+    doc.moveDown(1);
+  }
+
   const lines = (d.lines ?? []).filter((l) => l.description.trim() || l.amount);
   if (lines.length) {
     const showQty = lines.some((l) => l.qty != null && l.unitPrice != null);
@@ -123,13 +129,27 @@ export async function letterheadPdf(d: LetterDoc): Promise<Buffer> {
       }
       doc.y = hy + 20;
     };
+    const cellsOf = (l: LetterLine) => showQty
+      ? [l.description, l.qty != null ? `${l.qty}${l.unit ? ` ${l.unit}` : ""}` : "", l.unitPrice != null ? money(l.unitPrice) : "", money(l.amount)]
+      : [l.description, money(l.amount)];
+    const heightOf = (cells: string[]) => {
+      doc.font("Helvetica").fontSize(9.5);
+      return Math.max(...cells.map((t, i) => doc.heightOfString(t || " ", { width: cols[i].w - 10 }))) + 6;
+    };
+    const t = letterTotals(lines, d.hstPercent);
+    const rows: [string, string, boolean][] = d.hstPercent
+      ? [["Subtotal", money(t.subtotal), false], [`HST (${d.hstPercent}%)`, money(t.tax), false], ["Total", money(t.total), true]]
+      : [["Total (plus HST)", money(t.subtotal), true]];
+    // The price section sits at the bottom of the last page, just above the footer.
+    const blockH = 20 + lines.reduce((a, l) => a + heightOf(cellsOf(l)) + 2, 0) + 6 + rows.reduce((a, r) => a + (r[2] ? 17 : 14), 0) + 6;
+    if (blockH <= bottom - 70) {
+      if (doc.y + blockH > bottom) doc.addPage();
+      doc.y = Math.max(doc.y, bottom - blockH);
+    }
     head();
     for (const l of lines) {
-      const cells = showQty
-        ? [l.description, l.qty != null ? `${l.qty}${l.unit ? ` ${l.unit}` : ""}` : "", l.unitPrice != null ? money(l.unitPrice) : "", money(l.amount)]
-        : [l.description, money(l.amount)];
-      doc.font("Helvetica").fontSize(9.5);
-      const h = Math.max(...cells.map((t, i) => doc.heightOfString(t || " ", { width: cols[i].w - 10 }))) + 6;
+      const cells = cellsOf(l);
+      const h = heightOf(cells);
       if (doc.y + h > bottom) {
         doc.addPage();
         head();
@@ -143,11 +163,7 @@ export async function letterheadPdf(d: LetterDoc): Promise<Buffer> {
       doc.moveTo(L, ry + h).lineTo(R, ry + h).lineWidth(0.3).strokeColor("#cbd5e1").stroke();
       doc.y = ry + h + 2;
     }
-    const t = letterTotals(lines, d.hstPercent);
-    const rows: [string, string, boolean][] = d.hstPercent
-      ? [["Subtotal", money(t.subtotal), false], [`HST (${d.hstPercent}%)`, money(t.tax), false], ["Total", money(t.total), true]]
-      : [["Total (plus HST)", money(t.subtotal), true]];
-    doc.moveDown(0.4);
+    doc.y += 6;
     for (const [k, v, strong] of rows) {
       ensure(18);
       const ty = doc.y;
@@ -157,30 +173,6 @@ export async function letterheadPdf(d: LetterDoc): Promise<Buffer> {
       if (strong) doc.moveTo(R - 105, ty - 3).lineTo(R, ty - 3).lineWidth(0.8).strokeColor("#000").stroke();
       doc.y = ty + (strong ? 17 : 14);
     }
-    doc.moveDown(1);
-  }
-
-  if (d.notes?.trim()) {
-    ensure(40);
-    doc.font("Helvetica-Bold").fontSize(10).fillColor("#000").text("Notes", L, doc.y);
-    doc.font("Helvetica").fontSize(9.5).text(d.notes.trim(), L, doc.y + 2, { width: W, lineGap: 1.5 });
-    doc.moveDown(1);
-  }
-
-  if (d.signature) {
-    ensure(90);
-    doc.moveDown(1);
-    const sy = doc.y;
-    doc.font("Helvetica").fontSize(9.5).fillColor("#000");
-    doc.text("Accepted by:", L, sy);
-    doc.moveTo(L + 70, sy + 11).lineTo(L + 250, sy + 11).lineWidth(0.6).stroke();
-    doc.text("Date:", L + 280, sy);
-    doc.moveTo(L + 310, sy + 11).lineTo(R, sy + 11).lineWidth(0.6).stroke();
-    doc.text("Name / Title:", L, sy + 30);
-    doc.moveTo(L + 70, sy + 41).lineTo(L + 250, sy + 41).lineWidth(0.6).stroke();
-    doc.text("PO #:", L + 280, sy + 30);
-    doc.moveTo(L + 310, sy + 41).lineTo(R, sy + 41).lineWidth(0.6).stroke();
-    doc.y = sy + 56;
   }
 
   // Footer on every page

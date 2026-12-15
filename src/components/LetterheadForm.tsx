@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 
 type Job = { id: string; number: string; name: string; to: string };
 type Row = { description: string; qty: string; unit: string; unitPrice: string; amount: string };
-export type LetterInitial = { title?: string; number?: string; to?: string; date?: string; jobId?: string; projectNo?: string; project?: string; subject?: string; body?: string; notes?: string; lines?: Row[]; hst?: boolean; signature?: boolean };
+export type LetterInitial = { title?: string; number?: string; to?: string; date?: string; jobId?: string; projectNo?: string; project?: string; subject?: string; body?: string; notes?: string; lines?: Row[]; hst?: boolean };
 
 const TITLES = ["Change Order", "Estimate", "Quotation", "Letter"];
 const blank = (): Row => ({ description: "", qty: "", unit: "", unitPrice: "", amount: "" });

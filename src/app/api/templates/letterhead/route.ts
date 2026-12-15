@@ -45,7 +45,6 @@ export async function POST(req: Request) {
     lines,
     hstPercent: f.get("hst") ? num(s("hstPercent")) ?? 13 : null,
     notes: s("notes"),
-    signature: !!f.get("signature"),
   });
   const name = [title, s("number"), s("projectNo")].filter(Boolean).join(" ").replace(/[^\w .#-]+/g, "").trim() || "document";
   return fileResponse(pdf, `${name}.pdf`, "pdf", true);

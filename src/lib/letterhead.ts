@@ -1,0 +1,190 @@
+import PDFDocument from "pdfkit";
+import path from "node:path";
+import { existsSync } from "node:fs";
+
+// The office letterhead (same as the Word "Estimate" template): logo top left,
+// big title top right, To / Date / Project No / Project, address footer on every page.
+export const LETTERHEAD_FOOTER = [
+  "102 Crockford Blvd, Toronto, Ontario, M1R 3C3",
+  "Tel. 416.757.8658    Fax 416.757.7744    Email info@intervoltelectric.com",
+];
+
+export type LetterLine = { description: string; qty?: number | null; unit?: string; unitPrice?: number | null; amount: number };
+
+export type LetterDoc = {
+  title: string; // "Change Order", "Estimate", ...
+  number?: string; // shown as "No:" under Date
+  to: string; // may be several lines
+  date: string; // already formatted
+  projectNo?: string;
+  project?: string;
+  subject?: string;
+  body?: string;
+  lines?: LetterLine[];
+  hstPercent?: number | null; // null / 0 = no tax line
+  notes?: string;
+  signature?: boolean;
+};
+
+const NAVY = "#000000";
+const money = (n: number) => (n < 0 ? "-" : "") + "$" + Math.abs(n).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function letterTotals(lines: LetterLine[], hstPercent?: number | null) {
+  const subtotal = Math.round(lines.reduce((a, l) => a + (Number(l.amount) || 0), 0) * 100) / 100;
+  const tax = hstPercent ? Math.round(subtotal * hstPercent) / 100 : 0;
+  return { subtotal, tax, total: Math.round((subtotal + tax) * 100) / 100 };
+}
+
+export async function letterheadPdf(d: LetterDoc): Promise<Buffer> {
+  const doc = new PDFDocument({ size: "LETTER", margins: { top: 40, bottom: 80, left: 54, right: 54 }, bufferPages: true, info: { Title: `${d.title}${d.number ? ` ${d.number}` : ""}`, Author: "Intervolt Electric Ltd." } });
+  const chunks: Buffer[] = [];
+  doc.on("data", (c: Buffer) => chunks.push(c));
+  const done = new Promise<Buffer>((res) => doc.on("end", () => res(Buffer.concat(chunks))));
+  const L = 54;
+  const R = doc.page.width - 54;
+  const W = R - L;
+  const bottom = doc.page.height - 80;
+  const rule = (y: number, w = 0.8) => doc.moveTo(L, y).lineTo(R, y).lineWidth(w).strokeColor("#000").stroke();
+
+  // Header
+  const logo = path.join(process.cwd(), "public", "brand", "logo.png");
+  if (existsSync(logo)) doc.image(logo, L + 6, 30, { height: 58 });
+  else doc.font("Helvetica-Bold").fontSize(20).fillColor("#1e3962").text("intervolt electric ltd.", L, 40);
+  doc.font("Times-Bold").fontSize(26).fillColor("#000").text(d.title, L, 62, { width: W - 6, align: "right" });
+  rule(98, 0.6);
+
+  // To / Date
+  doc.font("Helvetica-Bold").fontSize(9.5).fillColor(NAVY);
+  const toY = 103;
+  doc.text("TO:", L, toY);
+  doc.font("Helvetica").text(d.to || "", L + 34, toY, { width: W * 0.6 });
+  let y = doc.y;
+  const dx = L + W * 0.7;
+  doc.font("Helvetica-Bold").text("Date:", dx, toY, { width: 40 });
+  doc.font("Helvetica").text(d.date, dx + 40, toY, { width: W * 0.3 - 40 });
+  if (d.number) {
+    const ny = doc.y + 2;
+    doc.font("Helvetica-Bold").text("No:", dx, ny, { width: 40 });
+    doc.font("Helvetica").text(d.number, dx + 40, ny, { width: W * 0.3 - 40 });
+  }
+  y = Math.max(y, doc.y, toY + 36) + 6;
+  rule(y, 1.4);
+
+  // Project
+  y += 8;
+  doc.font("Helvetica-Bold").fontSize(9.5).text("Project No:", L, y);
+  doc.font("Helvetica").text(d.projectNo || "", L + 62, y, { width: W - 62 });
+  y = doc.y + 3;
+  doc.font("Helvetica-Bold").text("Project:", L, y);
+  doc.font("Helvetica").text(d.project || "", L + 62, y, { width: W - 62 });
+  y = doc.y + 8;
+  rule(y, 1.4);
+  doc.y = y + 16;
+
+  const ensure = (h: number) => {
+    if (doc.y + h > bottom) {
+      doc.addPage();
+      doc.y = 50;
+    }
+  };
+
+  if (d.subject) {
+    doc.font("Helvetica-Bold").fontSize(10.5).fillColor("#000").text(`Re: ${d.subject}`, L, doc.y, { width: W });
+    doc.moveDown(0.8);
+  }
+  if (d.body?.trim()) {
+    doc.font("Helvetica").fontSize(10).fillColor("#000").text(d.body.trim(), L, doc.y, { width: W, lineGap: 2 });
+    doc.moveDown(1);
+  }
+
+  const lines = (d.lines ?? []).filter((l) => l.description.trim() || l.amount);
+  if (lines.length) {
+    const showQty = lines.some((l) => l.qty != null && l.unitPrice != null);
+    const cols = showQty
+      ? [{ label: "Description", w: W - 230, right: false }, { label: "Qty", w: 60, right: true }, { label: "Unit price", w: 80, right: true }, { label: "Amount", w: 90, right: true }]
+      : [{ label: "Description", w: W - 110, right: false }, { label: "Amount", w: 110, right: true }];
+    const head = () => {
+      ensure(40);
+      const hy = doc.y;
+      doc.rect(L, hy, W, 16).fill("#eef1f6");
+      let x = L;
+      for (const c of cols) {
+        doc.font("Helvetica-Bold").fontSize(9).fillColor("#000").text(c.label, x + 5, hy + 4, { width: c.w - 10, align: c.right ? "right" : "left" });
+        x += c.w;
+      }
+      doc.y = hy + 20;
+    };
+    head();
+    for (const l of lines) {
+      const cells = showQty
+        ? [l.description, l.qty != null ? `${l.qty}${l.unit ? ` ${l.unit}` : ""}` : "", l.unitPrice != null ? money(l.unitPrice) : "", money(l.amount)]
+        : [l.description, money(l.amount)];
+      doc.font("Helvetica").fontSize(9.5);
+      const h = Math.max(...cells.map((t, i) => doc.heightOfString(t || " ", { width: cols[i].w - 10 }))) + 6;
+      if (doc.y + h > bottom) {
+        doc.addPage();
+        doc.y = 50;
+        head();
+      }
+      const ry = doc.y;
+      let x = L;
+      cells.forEach((t, i) => {
+        doc.font("Helvetica").fontSize(9.5).fillColor("#000").text(t, x + 5, ry + 2, { width: cols[i].w - 10, align: cols[i].right ? "right" : "left" });
+        x += cols[i].w;
+      });
+      doc.moveTo(L, ry + h).lineTo(R, ry + h).lineWidth(0.3).strokeColor("#cbd5e1").stroke();
+      doc.y = ry + h + 2;
+    }
+    const t = letterTotals(lines, d.hstPercent);
+    const rows: [string, string, boolean][] = d.hstPercent
+      ? [["Subtotal", money(t.subtotal), false], [`HST (${d.hstPercent}%)`, money(t.tax), false], ["Total", money(t.total), true]]
+      : [["Total (plus HST)", money(t.subtotal), true]];
+    doc.moveDown(0.4);
+    for (const [k, v, strong] of rows) {
+      ensure(18);
+      const ty = doc.y;
+      doc.font(strong ? "Helvetica-Bold" : "Helvetica").fontSize(strong ? 11 : 10).fillColor("#000");
+      doc.text(k, R - 250, ty, { width: 140, align: "right" });
+      doc.text(v, R - 105, ty, { width: 100, align: "right" });
+      if (strong) doc.moveTo(R - 105, ty - 3).lineTo(R, ty - 3).lineWidth(0.8).strokeColor("#000").stroke();
+      doc.y = ty + (strong ? 17 : 14);
+    }
+    doc.moveDown(1);
+  }
+
+  if (d.notes?.trim()) {
+    ensure(40);
+    doc.font("Helvetica-Bold").fontSize(10).fillColor("#000").text("Notes", L, doc.y);
+    doc.font("Helvetica").fontSize(9.5).text(d.notes.trim(), L, doc.y + 2, { width: W, lineGap: 1.5 });
+    doc.moveDown(1);
+  }
+
+  if (d.signature) {
+    ensure(90);
+    doc.moveDown(1);
+    const sy = doc.y;
+    doc.font("Helvetica").fontSize(9.5).fillColor("#000");
+    doc.text("Accepted by:", L, sy);
+    doc.moveTo(L + 70, sy + 11).lineTo(L + 250, sy + 11).lineWidth(0.6).stroke();
+    doc.text("Date:", L + 280, sy);
+    doc.moveTo(L + 310, sy + 11).lineTo(R, sy + 11).lineWidth(0.6).stroke();
+    doc.text("Name / Title:", L, sy + 30);
+    doc.moveTo(L + 70, sy + 41).lineTo(L + 250, sy + 41).lineWidth(0.6).stroke();
+    doc.text("PO #:", L + 280, sy + 30);
+    doc.moveTo(L + 310, sy + 41).lineTo(R, sy + 41).lineWidth(0.6).stroke();
+    doc.y = sy + 56;
+  }
+
+  // Footer on every page
+  const range = doc.bufferedPageRange();
+  for (let i = range.start; i < range.start + range.count; i++) {
+    doc.switchToPage(i);
+    doc.page.margins.bottom = 0; // writing below the margin must not start a new page
+    const fy = doc.page.height - 62;
+    doc.font("Helvetica-Bold").fontSize(9).fillColor("#000");
+    LETTERHEAD_FOOTER.forEach((t, j) => doc.text(t, L, fy + j * 13, { width: W, align: "center", lineBreak: false }));
+    if (range.count > 1) doc.font("Helvetica").fontSize(7).fillColor("#64748b").text(`Page ${i + 1} of ${range.count}`, L, fy + 30, { width: W, align: "right", lineBreak: false });
+  }
+  doc.end();
+  return done;
+}

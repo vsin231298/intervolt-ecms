@@ -27,7 +27,8 @@ export default async function CoPage({ params }: { params: Promise<{ id: string;
         <h2 className="text-lg font-semibold">{co.number}: {co.title}</h2>
         <StatusBadge status={co.status} />
         <span className="ml-auto flex gap-2">
-          <a className="btn btn-secondary btn-sm" href={`/api/export/co/${co.id}`}>Change order PDF</a>
+          <a className="btn btn-secondary btn-sm" href={`/api/export/co/${co.id}`} target="_blank" rel="noreferrer">Change order PDF</a>
+          {can(r, "change.edit") ? <Link className="btn btn-secondary btn-sm" href={`/templates?co=${co.id}`}>Edit wording &amp; PDF</Link> : null}
           {canEdit ? <ActionForm action={coSubmitAction}><input type="hidden" name="coId" value={co.id} /><Submit className="btn btn-primary btn-sm">Submit to client</Submit></ActionForm> : null}
           {co.status === "REJECTED" && can(r, "change.edit") ? <ActionForm action={coReviseAction}><input type="hidden" name="coId" value={co.id} /><Submit className="btn btn-secondary btn-sm">Revise as new CO</Submit></ActionForm> : null}
         </span>

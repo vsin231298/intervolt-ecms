@@ -34,6 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   add(can(r, "jobs.view"), { href: "/tracker", label: "Job Tracker", icon: "SearchCheck", section: "Work" });
   add(can(r, "jobs.view"), { href: "/jobs", label: "Jobs", icon: "Briefcase", section: "Work" });
   add(can(r, "documents.view"), { href: "/project-files", label: "Project files", icon: "HardDrive", section: "Work" });
+  add(office && can(r, "jobs.view"), { href: "/templates", label: "Templates", icon: "FileText", section: "Work" });
   add(can(r, "jobs.view"), { href: "/claims", label: "Claims & Submittals", icon: "FileStack", section: "Work" });
   add(can(r, "jobs.view") || can(r, "procurement.edit"), { href: "/procurement", label: "Procurement", icon: "ShoppingCart", section: "Work" });
   add(office, { href: "/calendar", label: "Calendar", icon: "CalendarDays", section: "People & Time" });

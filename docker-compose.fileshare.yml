@@ -1,4 +1,6 @@
-# Project files from the office file server (the P: drive, e.g. \\voltdc2016\Projects), read-only.
+# Project files from the office file server (the P: drive, e.g. \\voltdc2016\Projects).
+# Read-only unless FILESHARE_MODE=rw in .env (then the office can upload, rename, move and delete from the app).
+# After changing FILESHARE_MODE: docker compose down; docker volume rm intervolt-ecms_projectfiles; docker compose up -d
 # Turn on by adding to .env (Windows uses ; between files):
 #   COMPOSE_FILE=docker-compose.yml;docker-compose.fileshare.yml
 #   FILESHARE_PATH=//192.168.1.10/Projects      (server IP and share name; see README in .env.production.example)
@@ -6,7 +8,9 @@
 services:
   app:
     volumes:
-      - projectfiles:/app/sharepoint:ro
+      - projectfiles:/app/sharepoint:${FILESHARE_MODE:-ro}
+    environment:
+      SHAREPOINT_WRITABLE: ${FILESHARE_MODE:-ro}
 
 volumes:
   projectfiles:
@@ -14,4 +18,4 @@ volumes:
     driver_opts:
       type: cifs
       device: ${FILESHARE_PATH:?set FILESHARE_PATH in .env}
-      o: "ro,vers=3.0,username=${FILESHARE_USER:?set FILESHARE_USER in .env},password=${FILESHARE_PASS:?set FILESHARE_PASS in .env},domain=${FILESHARE_DOMAIN:-},uid=1000,gid=1000,file_mode=0444,dir_mode=0555"
+      o: "${FILESHARE_MODE:-ro},vers=3.0,username=${FILESHARE_USER:?set FILESHARE_USER in .env},password=${FILESHARE_PASS:?set FILESHARE_PASS in .env},domain=${FILESHARE_DOMAIN:-},uid=1000,gid=1000,file_mode=0664,dir_mode=0775"

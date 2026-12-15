@@ -12,8 +12,8 @@ export default async function ProjectFilesPage({ searchParams }: { searchParams:
   const sp = await searchParams;
   return (
     <div className="space-y-6">
-      <PageHeader title="Project files" subtitle="The P: drive, read live. Changes made on the PC show here after a refresh. Nothing here can be changed from the app. Use Send to… to send any file to anyone's phone." />
-      <SharePointBrowser top="" rel={sp.path ?? ""} href={(rel) => `/project-files?path=${encodeURIComponent(rel)}`}
+      <PageHeader title="Project files" subtitle="The P: drive, live. Changes made on the PC show here after a refresh, and changes made here show on the PC straight away. Use Send to… to send any file to anyone's phone." />
+      <SharePointBrowser top="" rel={sp.path ?? ""} href={(rel) => `/project-files?path=${encodeURIComponent(rel)}`} edit
         fileAction={(rel) => <Link className="btn btn-ghost btn-sm whitespace-nowrap text-xs" href={`/send-document?path=${encodeURIComponent(rel)}&back=${encodeURIComponent(`/project-files?path=${encodeURIComponent(sp.path ?? "")}`)}`}>Send to…</Link>} />
     </div>
   );

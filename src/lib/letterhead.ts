@@ -46,6 +46,16 @@ export async function letterheadPdf(d: LetterDoc): Promise<Buffer> {
   const bottom = doc.page.height - 80;
   const rule = (y: number, w = 0.8) => doc.moveTo(L, y).lineTo(R, y).lineWidth(w).strokeColor("#000").stroke();
 
+  // Pages after the first: a small "continued" line at the top.
+  doc.on("pageAdded", () => {
+    const label = [`${d.title}${d.number ? ` ${d.number}` : ""}`, d.projectNo, d.project].filter(Boolean).join("  ·  ");
+    doc.font("Helvetica-Bold").fontSize(9).fillColor("#000").text(`${label} (continued)`, L, 36, { width: W, lineBreak: false, ellipsis: true });
+    doc.moveTo(L, 50).lineTo(R, 50).lineWidth(0.6).strokeColor("#000").stroke();
+    doc.font("Helvetica").fontSize(10);
+    doc.x = L;
+    doc.y = 62;
+  });
+
   // Header
   const logo = path.join(process.cwd(), "public", "brand", "logo.png");
   if (existsSync(logo)) doc.image(logo, L + 6, 30, { height: 58 });
@@ -84,7 +94,6 @@ export async function letterheadPdf(d: LetterDoc): Promise<Buffer> {
   const ensure = (h: number) => {
     if (doc.y + h > bottom) {
       doc.addPage();
-      doc.y = 50;
     }
   };
 
@@ -123,7 +132,6 @@ export async function letterheadPdf(d: LetterDoc): Promise<Buffer> {
       const h = Math.max(...cells.map((t, i) => doc.heightOfString(t || " ", { width: cols[i].w - 10 }))) + 6;
       if (doc.y + h > bottom) {
         doc.addPage();
-        doc.y = 50;
         head();
       }
       const ry = doc.y;

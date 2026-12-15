@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Download, FileText, Folder, FolderPlus, MoreHorizontal, Upload } from "lucide-react";
+import { ArrowUp, Download, FileText, Folder, FolderPlus, MoreHorizontal, Upload } from "lucide-react";
 import { ActionForm, Submit } from "./ActionForm";
 import { pfDeleteAction, pfFolderAction, pfMoveAction, pfRenameAction, pfUploadAction } from "@/app/actions/projectFiles";
 import { fmtDateTime } from "@/lib/dates";
@@ -31,6 +31,7 @@ export async function SharePointBrowser({ top, rel, href, actions, fileAction, e
   return (
     <div className="card">
       <div className="flex flex-wrap items-center gap-1 border-b border-slate-100 px-4 py-3 text-sm">
+        {crumbs.length > 1 ? <Link className="btn btn-secondary btn-sm mr-2" href={href(crumbs[crumbs.length - 2].rel)} aria-label="Up one folder"><ArrowUp className="h-4 w-4" /> Up</Link> : null}
         {crumbs.map((c, i) => (
           <span key={c.rel + i} className="flex items-center gap-1">
             {i ? <span className="text-slate-400">/</span> : null}

@@ -1,5 +1,6 @@
 import { Heartbeat } from "@/components/Heartbeat";
 import Link from "next/link";
+import { BackButton } from "@/components/BackButton";
 import { redirect } from "next/navigation";
 import { Bell, Search, LogOut, KeyRound } from "lucide-react";
 import { currentUser } from "@/lib/auth";
@@ -69,6 +70,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <Heartbeat />
       <div className="lg:pl-60">
         <header className="no-print sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 pl-14 backdrop-blur lg:pl-6">
+          <BackButton home={office ? "/dashboard" : "/field"} />
           {office ? (
             <form action="/search" className="relative max-w-md flex-1">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />

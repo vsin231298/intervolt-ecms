@@ -73,12 +73,23 @@ export function PasswordLinkForm({ action, userId, name, email }: { action: Acti
 }
 
 /** Add a login (e.g. office staff) without choosing a password for them: they get a link to create their own. */
-export function NewUserForm({ action, roles }: { action: Action; roles: { value: string; label: string }[] }) {
+export function NewUserForm(props: { action: Action; roles: { value: string; label: string }[] }) {
+  // A fresh form (and fresh result) each round, so several people can be added in a row.
+  const [round, setRound] = useState(0);
+  return <NewUserRound key={round} {...props} onAnother={() => setRound((r) => r + 1)} />;
+}
+
+function NewUserRound({ action, roles, onAnother }: { action: Action; roles: { value: string; label: string }[]; onAnother: () => void }) {
   const [state, formAction] = useActionState(action, {} as ActionState);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const result = parse(state);
-  if (result) return <SendLink result={result} to={email} name={name.split(" ")[0] || "them"} lead="User created." />;
+  if (result) return (
+    <div className="space-y-4">
+      <SendLink result={result} to={email} name={name.split(" ")[0] || "them"} lead="User created." />
+      <button type="button" onClick={onAnother} className="btn btn-primary w-full">+ Add another user</button>
+    </div>
+  );
   return (
     <form action={formAction} className="grid gap-3 sm:grid-cols-2">
       <label className="text-sm">Name *<input name="name" required value={name} onChange={(e) => setName(e.target.value)} className="input mt-1" /></label>

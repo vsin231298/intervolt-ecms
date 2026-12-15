@@ -8,3 +8,4 @@ backups/
 next-env.d.ts
 scripts/.mks.mts
 storage-test/
+sharepoint-not-set/

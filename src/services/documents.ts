@@ -177,6 +177,16 @@ export async function setCrewShare(actor: Actor, documentId: string, shared: boo
   });
 }
 
+/** Point a job at its SharePoint folder (relative to the synced SharePoint root). */
+export async function linkSharePointFolder(actor: Actor, projectId: string, rel: string | null) {
+  requirePerm(actor, "documents.upload");
+  return prisma.$transaction(async (t) => {
+    const p = await t.project.update({ where: { id: projectId }, data: { sharePointPath: rel || null } });
+    await audit(t, actor, { action: "project.sharepoint", entityType: "Project", entityId: p.id, projectId: p.id, summary: rel ? `Linked SharePoint folder "${rel}"` : "Unlinked SharePoint folder" });
+    return p;
+  });
+}
+
 export async function isAssignedToProject(actor: Actor, projectId: string) {
   const worker = await prisma.worker.findUnique({ where: { userId: actor.id } });
   const [member, assignment] = await Promise.all([

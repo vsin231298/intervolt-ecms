@@ -1,0 +1,1 @@
+ALTER TABLE "Document" ADD COLUMN "sharedWithCrew" BOOLEAN NOT NULL DEFAULT false;

@@ -359,6 +359,8 @@ model Project {
   /// Work Order Number: assigned at creation (tender stage) and kept for the whole lifecycle.
   number             String        @unique
   jobType            JobType       @default(PROJECT)
+  /// This job's folder in SharePoint (relative to the synced SharePoint root)
+  sharePointPath     String?
   scope              String?
   siteContactName    String?
   siteContactPhone   String?
@@ -523,6 +525,8 @@ model Document {
   workerId   String?
   worker     Worker?           @relation(fields: [workerId], references: [id])
   expiresAt  DateTime?         @db.Date
+  /// Field staff only see job documents the office has shared with them
+  sharedWithCrew Boolean       @default(false)
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
   versions   DocumentVersion[]
@@ -1397,6 +1401,8 @@ model Notification {
   projectId String?
   dedupeKey String?
   readAt    DateTime?
+  /// When it was emailed as a reminder (unread for a while)
+  emailedAt DateTime?
   createdAt DateTime  @default(now())
 
   @@unique([userId, dedupeKey])

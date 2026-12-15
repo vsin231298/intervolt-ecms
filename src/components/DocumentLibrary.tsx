@@ -8,7 +8,7 @@ import type { Actor } from "@/lib/actor";
 import { Badge, Drawer, Empty, Field, StatusBadge, clsx } from "./ui";
 import { ActionForm, Submit } from "./ActionForm";
 import { fileSize } from "./DocList";
-import { approvalAction, uploadAction } from "@/app/actions/documents";
+import { approvalAction, crewShareAction, uploadAction } from "@/app/actions/documents";
 
 export const COMPANY_CATEGORIES = ["Company certificate", "WSIB", "Insurance", "Safety", "Template / form", "Policy", "Employee certification", "Other"];
 
@@ -78,6 +78,7 @@ export async function DocumentLibrary({ actor, projectId, companyOnly, sp, baseP
                   <Field label="Title (single file only)"><input name="title" className="input" /></Field>
                   {!projectId ? <Field label="Expiry date (certificates)"><input type="date" name="expiresAt" className="input" /></Field> : null}
                   <Field label="Note"><input name="note" className="input" /></Field>
+                  {projectId ? <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="sharedWithCrew" /> Share with crew (they can open it on their phone)</label> : null}
                   <Submit>Upload</Submit>
                 </ActionForm>
               </Drawer>
@@ -87,7 +88,7 @@ export async function DocumentLibrary({ actor, projectId, companyOnly, sp, baseP
         {docs.length === 0 ? <div className="p-4"><Empty>No documents found.</Empty></div> : (
           <div className="overflow-x-auto">
             <table className="table">
-              <thead><tr><th>Document</th>{!projectId && !companyOnly ? <th>Job</th> : null}<th>Category</th><th>Rev</th><th>Status</th><th>Uploaded</th><th></th></tr></thead>
+              <thead><tr><th>Document</th>{!projectId && !companyOnly ? <th>Job</th> : null}{projectId ? <th>Crew</th> : null}<th>Category</th><th>Rev</th><th>Status</th><th>Uploaded</th><th></th></tr></thead>
               <tbody>
                 {docs.map((doc) => {
                   const v = doc.versions[0];
@@ -109,6 +110,18 @@ export async function DocumentLibrary({ actor, projectId, companyOnly, sp, baseP
                         ) : null}
                       </td>
                       {!projectId && !companyOnly ? <td className="whitespace-nowrap text-xs">{doc.project ? <Link className="link" href={`/jobs/${doc.project.id}/documents`}>{doc.project.number}</Link> : <Badge>Company</Badge>}</td> : null}
+                      {projectId ? (
+                        <td className="whitespace-nowrap">
+                          {doc.sharedWithCrew ? <Badge tone="green">Shared with crew</Badge> : <Badge>Office only</Badge>}
+                          {canUpload ? (
+                            <ActionForm action={crewShareAction} className="mt-1" showSuccess={false}>
+                              <input type="hidden" name="documentId" value={doc.id} />
+                              <input type="hidden" name="shared" value={doc.sharedWithCrew ? "0" : "1"} />
+                              <Submit className="btn btn-ghost btn-sm px-1 text-xs" pendingText="…">{doc.sharedWithCrew ? "Stop sharing" : "Share with crew"}</Submit>
+                            </ActionForm>
+                          ) : null}
+                        </td>
+                      ) : null}
                       <td className="text-xs">{doc.category}</td>
                       <td className="text-xs">{v.revision}</td>
                       <td>{v.approvalStatus === "NONE" ? <span className="text-xs text-slate-400">—</span> : <StatusBadge status={v.approvalStatus} />}</td>

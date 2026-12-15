@@ -4,6 +4,7 @@ import { d } from "@/lib/money";
 import { notifyRoles, notifyUsers } from "@/lib/notify";
 import { getSetting } from "@/lib/settings";
 import { evaluateAutoChecks } from "./closeout";
+import { emailUnreadNotifications } from "./emailReminders";
 
 /**
  * Scheduled reminders. Safe to run as often as you like: every notification carries a dedupe key,
@@ -104,8 +105,19 @@ export async function runScheduledJobs(now = new Date()) {
       const expired = doc.expiresAt! < day;
       bump("certExpiry", await notifyRoles(t, ["ADMIN", "ACCOUNTING"], { type: "document.expiring", title: `${expired ? "Expired" : "Expiring"}: ${doc.title}${doc.worker ? ` (${doc.worker.name})` : ""}`, body: `Expires ${doc.expiresAt!.toISOString().slice(0, 10)}`, link: doc.workerId ? `/people/${doc.workerId}` : `/documents?scope=company`, dedupeKey: `doc-expiry:${doc.id}:${expired ? "expired" : "soon"}` }));
     }
+
+    // 11. Work orders the office asked for that are still missing: remind once a day.
+    if (await getSetting("reminders.workOrderRequestDaily", t)) {
+      const open = await t.workOrderRequest.findMany({ where: { doneAt: null, cancelledAt: null, createdAt: { lte: new Date(now.getTime() - 20 * 3_600_000) } }, include: { project: { select: { id: true, name: true } } } });
+      for (const r of open) {
+        const when = r.date.toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+        bump("workOrderMissing", await notifyUsers(t, [r.userId], { type: "workorder.request", title: `Reminder: work order still needed for ${r.project.name}`, body: `For ${when}.${r.note ? ` ${r.note}` : ""} Please fill it in the app.`, link: `/field/request/${r.id}`, projectId: r.projectId, dedupeKey: `wo-missing:${r.id}:${stamp}` }));
+      }
+    }
   }, { timeout: 120_000 });
 
+  // Email whatever is still unread after the set delay (when email is set up).
+  bump("emailed", await emailUnreadNotifications(now).catch(() => 0));
   return counts;
 }
 

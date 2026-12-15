@@ -13,7 +13,7 @@ export const logoAttachment = () => ({ filename: "logo.png", path: path.join(pro
  * Branded HTML email: logo header, the message, a big button for the link and a company footer.
  * Table layout with inline styles so it looks the same in Outlook, Gmail and phone mail apps.
  */
-export function brandedEmail({ heading, text, link, button, company }: { heading: string; text: string; link: string; button: string; company: Company }) {
+export function brandedEmail({ heading, text, link, button, company, why }: { heading: string; text: string; link: string; button: string; company: Company; why?: string }) {
   const at = text.indexOf(link);
   const before = at >= 0 ? text.slice(0, at).replace(/[:\s]+$/, ".").replace(/\.\.$/, ".") : text;
   const after = at >= 0 ? text.slice(at + link.length) : "";
@@ -32,6 +32,6 @@ ${paras(after)}
 </td></tr>
 <tr><td style="padding:20px 32px;background:#0d2142;color:#aec1df;font-size:12px;line-height:18px">
 <strong style="color:#ffffff">${esc(company.name)}</strong>${footer ? `<br>${footer}` : ""}
-<br><span style="color:#7f93b5">You received this because ${esc(company.name)} set up an account for you. If you weren't expecting it, you can ignore this email.</span>
+<br><span style="color:#7f93b5">${esc(why ?? `You received this because ${company.name} set up an account for you. If you weren't expecting it, you can ignore this email.`)}</span>
 </td></tr></table></td></tr></table></body></html>`;
 }

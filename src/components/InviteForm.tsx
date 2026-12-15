@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import type { ActionState } from "@/lib/action";
 import { Submit } from "./ActionForm";
 
@@ -75,21 +75,25 @@ export function PasswordLinkForm({ action, userId, name, email }: { action: Acti
 /** Add a login (e.g. office staff) without choosing a password for them: they get a link to create their own. */
 export function NewUserForm(props: { action: Action; roles: { value: string; label: string }[] }) {
   // A fresh form (and fresh result) each round, so several people can be added in a row.
+  // Closing the Add user drawer resets it, so the next "Add user" click is a blank form.
   const [round, setRound] = useState(0);
-  return <NewUserRound key={round} {...props} onAnother={() => setRound((r) => r + 1)} />;
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const d = ref.current?.closest("details");
+    if (!d) return;
+    const onToggle = () => { if (!d.open) setRound((r) => r + 1); };
+    d.addEventListener("toggle", onToggle);
+    return () => d.removeEventListener("toggle", onToggle);
+  }, []);
+  return <div ref={ref}><NewUserRound key={round} {...props} /></div>;
 }
 
-function NewUserRound({ action, roles, onAnother }: { action: Action; roles: { value: string; label: string }[]; onAnother: () => void }) {
+function NewUserRound({ action, roles }: { action: Action; roles: { value: string; label: string }[] }) {
   const [state, formAction] = useActionState(action, {} as ActionState);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const result = parse(state);
-  if (result) return (
-    <div className="space-y-4">
-      <SendLink result={result} to={email} name={name.split(" ")[0] || "them"} lead="User created." />
-      <button type="button" onClick={onAnother} className="btn btn-primary w-full">+ Add another user</button>
-    </div>
-  );
+  if (result) return <SendLink result={result} to={email} name={name.split(" ")[0] || "them"} lead="User created." />;
   return (
     <form action={formAction} className="grid gap-3 sm:grid-cols-2">
       <label className="text-sm">Name *<input name="name" required value={name} onChange={(e) => setName(e.target.value)} className="input mt-1" /></label>

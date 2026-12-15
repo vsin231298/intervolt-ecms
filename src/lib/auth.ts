@@ -8,6 +8,7 @@ import type { Actor } from "./actor";
 import { can, isFieldOnly, type Permission } from "./rbac";
 import { cache } from "react";
 import { hashInviteToken } from "./inviteLinks";
+import { notifyRoles } from "./notify";
 export { INVITE_DAYS } from "./inviteLinks";
 
 const COOKIE = "iv_session";
@@ -71,6 +72,7 @@ export async function acceptInvite(token: string, passwordHash: string) {
   await prisma.user.update({ where: { id: link.userId }, data: { passwordHash } });
   await prisma.session.deleteMany({ where: { userId: link.userId } });
   await prisma.auditLog.create({ data: { userId: link.userId, action: "user.password.set", entityType: "User", entityId: link.userId, summary: `${link.user.email} set their own password from an invite link` } });
+  await notifyRoles(prisma, ["ADMIN"], { type: "user.joined", title: `${link.user.name} joined the app`, body: `${link.user.email} created their password and can now sign in.`, link: "/admin/users", dedupeKey: `joined:${link.id}` }, link.userId).catch(() => undefined);
   const h = await headers();
   await startSession(link.userId, h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null, h.get("user-agent"));
   return { fieldOnly: isFieldOnly(link.user.role) };

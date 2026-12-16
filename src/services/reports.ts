@@ -10,7 +10,13 @@ export const REPORT_TYPES = {
   invoiced: "Invoiced (client invoices)",
   tenders: "Tender results",
   labour: "Labour hours",
+  woBilling: "Work order billing overview",
+  woBillingClients: "Work order billing by client",
+  woBillingJobs: "Work order billing, every job",
 } as const;
+/** Work order billing reports look at all time unless a range is picked. */
+export const ALL_TIME_REPORTS: ReportType[] = ["woBilling", "woBillingClients", "woBillingJobs"];
+export const ALL_TIME_FROM = new Date(Date.UTC(2000, 0, 1));
 export type ReportType = keyof typeof REPORT_TYPES;
 
 export type ReportInput = { type: ReportType; from: Date; to: Date; jobType?: JobType };
@@ -56,6 +62,7 @@ export async function runReport({ type, from, to, jobType }: ReportInput): Promi
       totals: Object.fromEntries((["subtotal", "holdback", "tax", "total", "paidAmount"] as const).map((k) => [k === "paidAmount" ? "paid" : k, sum(invs.map((i) => i[k])).toNumber()])),
     };
   }
+  if (type === "woBilling" || type === "woBillingClients" || type === "woBillingJobs") return woBilling(type, from, end, jt);
   if (type === "tenders") {
     const subs = await prisma.tenderSubmission.findMany({ where: { submittedAt: { gte: from, lt: end }, project: jt }, include: { project: { include: { client: true } } }, orderBy: { submittedAt: "asc" } });
     return {
@@ -79,5 +86,63 @@ export async function runReport({ type, from, to, jobType }: ReportInput): Promi
     columns: [{ key: "worker", label: "Employee" }, { key: "wo", label: "WO #" }, { key: "job", label: "Job" }, { key: "reg", label: "Regular h", num: true }, { key: "ot", label: "Overtime h", num: true }, { key: "cost", label: "Cost", money: true }],
     rows,
     totals: { reg: rows.reduce((s, r) => s + r.reg, 0), ot: rows.reduce((s, r) => s + r.ot, 0), cost: rows.reduce((s, r) => s + r.cost, 0) },
+  };
+}
+
+const STATUS_ORDER = ["Unpriced", "Priced", "Billed", "No Charge"];
+
+/** Pricing from the office's priced work order sheet (and anything edited on the job since). Date = job start date. */
+async function woBilling(type: "woBilling" | "woBillingClients" | "woBillingJobs", from: Date, end: Date, jt: Prisma.ProjectWhereInput): Promise<ReportResult> {
+  const dated: Prisma.ProjectWhereInput = from <= ALL_TIME_FROM ? { OR: [{ startDate: null }, { startDate: { lt: end } }] } : { startDate: { gte: from, lt: end } };
+  const ps = await prisma.project.findMany({
+    where: { ...jt, ...dated, mergedIntoId: null, OR: [{ priceStatus: { not: null } }, { priceAmount: { not: null } }] },
+    select: { number: true, name: true, startDate: true, priceStatus: true, priceAmount: true, priceNote: true, scope: true, client: { select: { name: true } } },
+    orderBy: { number: "asc" },
+  });
+  const amt = (p: { priceAmount: unknown }) => (p.priceAmount == null ? 0 : Number(p.priceAmount));
+  const total = ps.reduce((s, p) => s + amt(p), 0);
+  if (type === "woBillingJobs") {
+    const rank = (s: string | null) => { const i = STATUS_ORDER.indexOf(s ?? ""); return i < 0 ? 99 : i; };
+    const rows = [...ps].sort((a, b) => rank(a.priceStatus) - rank(b.priceStatus) || a.number.localeCompare(b.number));
+    return {
+      columns: [{ key: "wo", label: "WO #" }, { key: "client", label: "Client" }, { key: "job", label: "Job" }, { key: "date", label: "Date" }, { key: "status", label: "Billing status" }, { key: "amount", label: "Amount", money: true }, { key: "note", label: "Pricing note" }, { key: "description", label: "Description" }],
+      rows: rows.map((p) => ({ wo: p.number, client: p.client?.name ?? "", job: p.name, date: p.startDate, status: p.priceStatus ?? "", amount: p.priceAmount == null ? null : Number(p.priceAmount), note: p.priceNote ?? "", description: (p.scope ?? "").replace(/\s+/g, " ").slice(0, 160) })),
+      totals: { amount: total },
+    };
+  }
+  if (type === "woBillingClients") {
+    const g = new Map<string, { client: string; jobs: number; priced: number; unpriced: number; noCharge: number; amount: number }>();
+    for (const p of ps) {
+      const k = p.client?.name ?? "(no client)";
+      const r = g.get(k) ?? { client: k, jobs: 0, priced: 0, unpriced: 0, noCharge: 0, amount: 0 };
+      r.jobs++;
+      if (p.priceStatus === "Priced" || p.priceStatus === "Billed") r.priced++;
+      else if (p.priceStatus === "Unpriced") r.unpriced++;
+      else if (p.priceStatus === "No Charge") r.noCharge++;
+      r.amount += amt(p);
+      g.set(k, r);
+    }
+    const rows = [...g.values()].sort((a, b) => b.amount - a.amount || b.jobs - a.jobs);
+    return {
+      columns: [{ key: "client", label: "Client" }, { key: "jobs", label: "Work orders", num: true }, { key: "priced", label: "Priced / billed", num: true }, { key: "unpriced", label: "Unpriced", num: true }, { key: "noCharge", label: "No charge", num: true }, { key: "amount", label: "Amount", money: true }],
+      rows: rows.map((r) => ({ ...r, amount: Math.round(r.amount * 100) / 100 })),
+      totals: { jobs: ps.length, priced: rows.reduce((s, r) => s + r.priced, 0), unpriced: rows.reduce((s, r) => s + r.unpriced, 0), noCharge: rows.reduce((s, r) => s + r.noCharge, 0), amount: total },
+    };
+  }
+  const g = new Map<string, { status: string; jobs: number; withAmount: number; amount: number }>();
+  for (const p of ps) {
+    const k = p.priceStatus ?? "No status";
+    const r = g.get(k) ?? { status: k, jobs: 0, withAmount: 0, amount: 0 };
+    r.jobs++;
+    if (p.priceAmount != null) r.withAmount++;
+    r.amount += amt(p);
+    g.set(k, r);
+  }
+  const rank = (s: string) => { const i = STATUS_ORDER.indexOf(s); return i < 0 ? 99 : i; };
+  const rows = [...g.values()].sort((a, b) => rank(a.status) - rank(b.status));
+  return {
+    columns: [{ key: "status", label: "Billing status" }, { key: "jobs", label: "Work orders", num: true }, { key: "share", label: "Share of work orders" }, { key: "withAmount", label: "With an amount", num: true }, { key: "amount", label: "Amount", money: true }, { key: "average", label: "Average per priced WO", money: true }],
+    rows: rows.map((r) => ({ status: r.status, jobs: r.jobs, share: `${Math.round((r.jobs / Math.max(1, ps.length)) * 100)}%`, withAmount: r.withAmount, amount: Math.round(r.amount * 100) / 100, average: r.withAmount ? Math.round((r.amount / r.withAmount) * 100) / 100 : null })),
+    totals: { jobs: ps.length, withAmount: rows.reduce((s, r) => s + r.withAmount, 0), amount: total },
   };
 }

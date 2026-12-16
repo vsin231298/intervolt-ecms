@@ -34,7 +34,8 @@ export async function updateInfoAction(_p: ActionState, fd: FormData) {
       startDate: projects.directJobSchema.shape.startDate,
       finishDate: projects.directJobSchema.shape.finishDate,
     });
-    await projects.updateProjectInfo(actor, str(d.projectId), schema.parse(d));
+    const pricing = projects.pricingSchema.parse(d);
+    await projects.updateProjectInfo(actor, str(d.projectId), { ...schema.parse(d), ...pricing });
     return "Job details saved.";
   });
 }

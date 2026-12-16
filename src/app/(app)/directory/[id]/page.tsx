@@ -8,6 +8,7 @@ import { money } from "@/lib/money";
 import { STAGE_LABELS } from "@/lib/workflow";
 import { Card, DL, Drawer, Empty, Field, PageHeader, StatusBadge } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/ActionForm";
+import { PriceBadge } from "@/components/PriceBadge";
 import { OrgForm, ORG_LABELS } from "@/components/OrgForm";
 import { addContactAction, deleteContactAction } from "@/app/actions/admin";
 
@@ -61,8 +62,8 @@ export default async function OrgPage({ params }: { params: Promise<{ id: string
       {projects.length ? (
         <Card title={`Jobs (${projects.length})`} bodyClass="overflow-x-auto">
           <table className="table">
-            <thead><tr><th>WO #</th><th>Job</th><th>Role</th><th>Stage</th></tr></thead>
-            <tbody>{projects.map(({ p, as }) => <tr key={p.id + as}><td className="font-mono text-xs"><Link className="link" href={`/jobs/${p.id}`}>{p.number}</Link></td><td>{p.name}</td><td>{as}</td><td><StatusBadge status={p.stage} label={STAGE_LABELS[p.stage]} /></td></tr>)}</tbody>
+            <thead><tr><th>WO #</th><th>Job</th><th>Role</th><th>Stage</th><th>Billing</th>{showMoney ? <th className="num">Amount</th> : null}</tr></thead>
+            <tbody>{projects.map(({ p, as }) => <tr key={p.id + as}><td className="font-mono text-xs"><Link className="link" href={`/jobs/${p.id}`}>{p.number}</Link></td><td>{p.name}</td><td>{as}</td><td><StatusBadge status={p.stage} label={STAGE_LABELS[p.stage]} /></td><td title={p.priceNote ?? undefined}><PriceBadge status={p.priceStatus} />{p.priceNote ? <span className="ml-1 text-xs text-slate-500">{p.priceNote.length > 40 ? p.priceNote.slice(0, 39) + "…" : p.priceNote}</span> : null}</td>{showMoney ? <td className="num">{p.priceAmount != null ? money(p.priceAmount) : ""}</td> : null}</tr>)}</tbody>
           </table>
         </Card>
       ) : null}

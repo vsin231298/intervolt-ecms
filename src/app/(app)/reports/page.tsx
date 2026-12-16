@@ -3,7 +3,7 @@ import { addDays, fmtDate, isoDate, parseDate, today } from "@/lib/dates";
 import { money, qty } from "@/lib/money";
 import { JOB_TYPE_LABELS } from "@/lib/workflow";
 import { Card, Empty, Field, PageHeader } from "@/components/ui";
-import { REPORT_TYPES, runReport, type ReportType } from "@/services/reports";
+import { ALL_TIME_FROM, ALL_TIME_REPORTS, REPORT_TYPES, runReport, type ReportType } from "@/services/reports";
 import type { JobType } from "@prisma/client";
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ type?: string; from?: string; to?: string; jobType?: string }> }) {
@@ -11,7 +11,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const t0 = today();
   const type = (Object.keys(REPORT_TYPES) as ReportType[]).find((k) => k === sp.type) ?? "active";
-  const from = parseDate(sp.from ?? "") ?? new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth(), 1));
+  const allTime = ALL_TIME_REPORTS.includes(type);
+  const from = parseDate(sp.from ?? "") ?? (allTime ? ALL_TIME_FROM : new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth(), 1)));
   const to = parseDate(sp.to ?? "") ?? t0;
   const jobType = (Object.keys(JOB_TYPE_LABELS) as JobType[]).find((k) => k === sp.jobType);
   const res = await runReport({ type, from, to, jobType });
@@ -22,6 +23,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     ["Last month", new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth() - 1, 1)), new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth(), 0))],
     ["Last 90 days", addDays(t0, -89), t0],
     ["Year to date", new Date(Date.UTC(t0.getUTCFullYear(), 0, 1)), t0],
+    ["All time", ALL_TIME_FROM, t0],
   ];
 
   return (
@@ -41,7 +43,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           {presets.map(([l, f, tt]) => <a key={l} className="rounded border border-slate-200 px-2 py-1 hover:bg-slate-50" href={`/reports?${new URLSearchParams({ type, from: isoDate(f), to: isoDate(tt), ...(jobType ? { jobType } : {}) })}`}>{l}</a>)}
         </div>
       </form>
-      <Card title={`${REPORT_TYPES[type]} · ${fmtDate(from)} to ${fmtDate(to)} · ${res.rows.length} row(s)`} bodyClass="overflow-x-auto">
+      <Card title={`${REPORT_TYPES[type]} · ${from <= ALL_TIME_FROM ? "all time" : `${fmtDate(from)} to ${fmtDate(to)}`} · ${res.rows.length} row(s)`} bodyClass="overflow-x-auto">
         {res.rows.length === 0 ? <div className="p-4"><Empty>No results for this period.</Empty></div> : (
           <table className="table">
             <thead><tr>{res.columns.map((c) => <th key={c.key} className={c.money || c.num ? "num" : ""}>{c.label}</th>)}</tr></thead>

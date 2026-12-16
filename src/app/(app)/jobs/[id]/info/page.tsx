@@ -18,7 +18,7 @@ export default async function InfoPage({ params }: { params: Promise<{ id: strin
   const p = await prisma.project.findUnique({ where: { id }, include: { members: { include: { user: true } }, communications: { orderBy: { date: "desc" } }, reviews: { orderBy: { decidedAt: "desc" } } } });
   if (!p) notFound();
   const isLead = ["OPPORTUNITY", "UNDER_REVIEW", "ESTIMATING", "QUOTING", "READY_TO_SUBMIT", "SUBMITTED"].includes(p.stage);
-  const canEdit = p.stage !== "CLOSED" && can(user.role, isLead ? "leads.edit" : "project.manage");
+  const canEdit = user.role === "ADMIN" || (p.stage !== "CLOSED" && can(user.role, isLead ? "leads.edit" : "project.manage"));
   const [geofenceOn, defaultRadius] = await Promise.all([getSetting("field.geofenceEnabled"), getSetting("field.geofenceRadiusMeters")]);
   const pinText = p.siteLat != null && p.siteLng != null ? `${p.siteLat.toFixed(6)}, ${p.siteLng.toFixed(6)}` : "";
   const [clients, consultants, gcs, people, pms, estimators, reviewers] = await Promise.all([

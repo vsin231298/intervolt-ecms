@@ -5,6 +5,7 @@ import { fmtDateTime } from "@/lib/dates";
 import { Card, Empty, PageHeader, clsx } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { markReadAction } from "@/app/actions/admin";
+import { PushToggle } from "@/components/PushToggle";
 
 export default async function NotificationsPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
   const user = await requireUser();
@@ -22,6 +23,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
           {unread ? <ActionForm action={markReadAction}><input type="hidden" name="all" value="1" /><Submit className="btn btn-secondary">Mark all read</Submit></ActionForm> : null}
         </div>
       } />
+      <PushToggle />
       <Card bodyClass="">
         {items.length === 0 ? <div className="p-6"><Empty>{unreadOnly ? "You're all caught up." : "No notifications yet."}</Empty></div> : (
           <ul className="divide-y divide-slate-100">

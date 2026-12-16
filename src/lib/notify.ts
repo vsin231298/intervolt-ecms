@@ -1,6 +1,7 @@
 import type { Role } from "@prisma/client";
 import { withManagers } from "@/lib/rbac";
 import type { Tx } from "./db";
+import { pushSoon } from "./push";
 
 export type NotificationInput = {
   type: string;
@@ -15,6 +16,8 @@ export type NotificationInput = {
 export async function notifyUsers(tx: Tx, userIds: (string | null | undefined)[], n: NotificationInput, exceptUserId?: string) {
   const ids = [...new Set(userIds.filter((x): x is string => !!x && x !== exceptUserId))];
   if (!ids.length) return 0;
+  // With a dedupe key, people who already had it get nothing new (and no push).
+  const had = n.dedupeKey ? new Set((await tx.notification.findMany({ where: { userId: { in: ids }, dedupeKey: n.dedupeKey }, select: { userId: true } })).map((x) => x.userId)) : new Set<string>();
   const res = await tx.notification.createMany({
     data: ids.map((userId) => ({
       userId,
@@ -27,6 +30,7 @@ export async function notifyUsers(tx: Tx, userIds: (string | null | undefined)[]
     })),
     skipDuplicates: true,
   });
+  if (res.count) pushSoon(ids.filter((id) => !had.has(id)), { title: n.title, body: n.body, link: n.link, tag: n.dedupeKey });
   return res.count;
 }
 

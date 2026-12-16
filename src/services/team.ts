@@ -8,6 +8,7 @@ import { NotFoundError, UserError, assert } from "@/lib/errors";
 import { addDays, today } from "@/lib/dates";
 import { zDate, zOptText, zText } from "@/lib/forms";
 import { notifyRoles, notifyUsers } from "@/lib/notify";
+import { pushSoon } from "@/lib/push";
 import { storage } from "@/lib/storage";
 import { readVersionForDownload, storeFile, type UploadFile } from "./documents";
 import { cleanRel, mimeFor, resolveInside } from "@/lib/sharepoint";
@@ -232,6 +233,7 @@ async function postMessage(actor: Actor, conversationId: string, body: string, s
       const key = `msg:${conversationId}:${mem.userId}`;
       const n = { type: "message", title: conv?.title ? `${conv.title}: new message` : `Message from ${actor.name}`, body: `${actor.name}: ${preview.slice(0, 160)}`, link: `/messages/${conversationId}` };
       await t.notification.upsert({ where: { userId_dedupeKey: { userId: mem.userId, dedupeKey: key } }, create: { ...n, userId: mem.userId, dedupeKey: key }, update: { ...n, readAt: null, createdAt: now } });
+      pushSoon([mem.userId], { ...n, tag: `msg:${conversationId}` });
     }
     return m;
   });

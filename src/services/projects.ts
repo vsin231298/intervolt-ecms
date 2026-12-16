@@ -52,7 +52,8 @@ export async function updateProjectInfo(actor: Actor, id: string, input: Partial
   return tx(async (t) => {
     const p = await loadProject(t, id);
     requirePerm(actor, ["OPPORTUNITY", "UNDER_REVIEW", "ESTIMATING", "QUOTING", "READY_TO_SUBMIT", "SUBMITTED"].includes(p.stage) ? "leads.edit" : "project.manage");
-    assert(p.stage !== "CLOSED", "Closed jobs cannot be edited. Reopen the job first.");
+    // Admins can edit any job, closed ones included (e.g. adding a description to an old work order).
+    assert(p.stage !== "CLOSED" || actor.role === "ADMIN", "Closed jobs cannot be edited. Reopen the job first.");
     const updated = await t.project.update({ where: { id }, data: input });
     await audit(t, actor, { action: "project.update", entityType: "Project", entityId: id, projectId: id, summary: `${p.number}: details updated`, before: pick(p, Object.keys(input)), after: input });
     return updated;

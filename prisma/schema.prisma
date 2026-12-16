@@ -445,9 +445,16 @@ model Project {
   billedById        String?
   /// Set when this call was merged into another job
   mergedIntoId      String?
+  /// From the office's priced work order sheet: Priced | Unpriced | No Charge | Billed
+  priceStatus       String?
+  /// Price for the work order (before tax)
+  priceAmount       Decimal?      @db.Decimal(14, 2)
+  /// Pricing remarks, e.g. "Included in 12", "Ongoing bill"
+  priceNote         String?
 
   @@index([stage])
   @@index([submissionDeadline])
+  @@index([priceStatus])
 }
 
 model StageHistory {

@@ -5,7 +5,7 @@ import { can } from "@/lib/rbac";
 import { parseDate, today } from "@/lib/dates";
 import { JOB_TYPE_LABELS } from "@/lib/workflow";
 import { fileResponse, toPdf, toXlsx } from "@/lib/exporting";
-import { REPORT_TYPES, runReport, type ReportType } from "@/services/reports";
+import { ALL_TIME_FROM, REPORT_TYPES, runReport, type ReportType } from "@/services/reports";
 
 export async function GET(req: Request) {
   const user = await currentUser();
@@ -17,7 +17,7 @@ export async function GET(req: Request) {
   const to = parseDate(sp.get("to") ?? "") ?? today();
   const jobType = (Object.keys(JOB_TYPE_LABELS) as JobType[]).find((k) => k === sp.get("jobType"));
   const res = await runReport({ type, from, to, jobType });
-  const range = `${from.toISOString().slice(0, 10)} to ${to.toISOString().slice(0, 10)}`;
+  const range = from <= ALL_TIME_FROM ? `all time to ${to.toISOString().slice(0, 10)}` : `${from.toISOString().slice(0, 10)} to ${to.toISOString().slice(0, 10)}`;
   const name = `${REPORT_TYPES[type]} ${range}`;
   const rows = res.rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === "string" ? v.replace(/_/g, " ") : v])));
   if (sp.get("format") === "pdf") {

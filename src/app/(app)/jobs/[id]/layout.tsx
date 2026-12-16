@@ -7,6 +7,8 @@ import { Badge, Notice, StatusBadge } from "@/components/ui";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { changeWoNumberAction } from "@/app/actions/jobs";
 import { JobTabs } from "@/components/JobTabs";
+import { PriceBadge } from "@/components/PriceBadge";
+import { can } from "@/lib/rbac";
 
 export default async function JobLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
   const user = await requireUser("jobs.view");
@@ -59,6 +61,7 @@ export default async function JobLayout({ children, params }: { children: React.
           <h1 className="text-xl font-semibold sm:text-2xl">{p.name}</h1>
           <StatusBadge status={p.stage === "CLOSED" && p.closeReason ? p.closeReason : p.stage} label={p.stage === "CLOSED" && p.closeReason ? `Closed · ${CLOSE_REASON_LABELS[p.closeReason]}` : STAGE_LABELS[p.stage]} />
           <Badge>{JOB_TYPE_LABELS[p.jobType]}</Badge>
+          <PriceBadge status={p.priceStatus} amount={p.priceAmount} showMoney={can(user.role, "financials.view")} />
         </div>
         <div className="mt-1 text-sm text-slate-500">
           <span className="font-mono font-medium text-slate-700">{p.number}</span>

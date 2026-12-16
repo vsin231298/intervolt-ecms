@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PRICE_STATUSES } from "@/lib/pricing";
 import { JobType, Role } from "@prisma/client";
 import { tx, type Tx } from "@/lib/db";
 import { requirePerm, type Actor } from "@/lib/actor";
@@ -34,6 +35,14 @@ export const leadSchema = z.object({
 });
 export type LeadInput = z.infer<typeof leadSchema>;
 
+/** Billing status / amount / note from the priced work order sheet. Blank clears; a field not on the form is left alone. */
+const blankToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
+export const pricingSchema = z.object({
+  priceStatus: z.preprocess(blankToNull, z.enum(PRICE_STATUSES).nullable().optional()),
+  priceAmount: z.preprocess((v) => { const b = blankToNull(v); return typeof b === "string" ? Number(b.replace(/[$,\s]/g, "")) : b; }, z.number({ invalid_type_error: "Amount must be a number" }).finite().min(0).max(1e9).nullable().optional()),
+  priceNote: z.preprocess(blankToNull, z.string().trim().max(2000).nullable().optional()),
+});
+
 export async function createLead(actor: Actor, input: LeadInput, woNumber?: string) {
   requirePerm(actor, "leads.edit");
   return tx(async (t) => {
@@ -48,7 +57,7 @@ export async function createLead(actor: Actor, input: LeadInput, woNumber?: stri
   });
 }
 
-export async function updateProjectInfo(actor: Actor, id: string, input: Partial<LeadInput> & { siteContactName?: string; siteContactPhone?: string; startDate?: Date; finishDate?: Date }) {
+export async function updateProjectInfo(actor: Actor, id: string, input: Partial<LeadInput> & { siteContactName?: string; siteContactPhone?: string; startDate?: Date; finishDate?: Date; priceStatus?: string | null; priceAmount?: number | null; priceNote?: string | null }) {
   return tx(async (t) => {
     const p = await loadProject(t, id);
     requirePerm(actor, ["OPPORTUNITY", "UNDER_REVIEW", "ESTIMATING", "QUOTING", "READY_TO_SUBMIT", "SUBMITTED"].includes(p.stage) ? "leads.edit" : "project.manage");

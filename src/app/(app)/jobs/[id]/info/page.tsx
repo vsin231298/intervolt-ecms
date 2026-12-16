@@ -11,6 +11,7 @@ import { DocList } from "@/components/DocList";
 import { addMemberAction, assignEstimatorAction, communicationAction, removeMemberAction, setPmAction, siteLocationAction, updateInfoAction } from "@/app/actions/jobs";
 import { SitePinInput } from "@/components/SitePin";
 import { getSetting } from "@/lib/settings";
+import { PRICE_STATUSES } from "@/lib/pricing";
 
 export default async function InfoPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser("jobs.view");
@@ -18,6 +19,7 @@ export default async function InfoPage({ params }: { params: Promise<{ id: strin
   const p = await prisma.project.findUnique({ where: { id }, include: { members: { include: { user: true } }, communications: { orderBy: { date: "desc" } }, reviews: { orderBy: { decidedAt: "desc" } } } });
   if (!p) notFound();
   const isLead = ["OPPORTUNITY", "UNDER_REVIEW", "ESTIMATING", "QUOTING", "READY_TO_SUBMIT", "SUBMITTED"].includes(p.stage);
+  const showMoney = can(user.role, "financials.view");
   const canEdit = user.role === "ADMIN" || (p.stage !== "CLOSED" && can(user.role, isLead ? "leads.edit" : "project.manage"));
   const [geofenceOn, defaultRadius] = await Promise.all([getSetting("field.geofenceEnabled"), getSetting("field.geofenceRadiusMeters")]);
   const pinText = p.siteLat != null && p.siteLng != null ? `${p.siteLat.toFixed(6)}, ${p.siteLng.toFixed(6)}` : "";
@@ -48,6 +50,9 @@ export default async function InfoPage({ params }: { params: Promise<{ id: strin
             <Field label="Finish date"><input type="date" name="finishDate" defaultValue={isoDate(p.finishDate)} className="input" /></Field>
             <Field label="Scope" className="sm:col-span-2"><textarea name="scope" rows={4} defaultValue={p.scope ?? ""} className="input" /></Field>
             <Field label="Notes" className="sm:col-span-2"><textarea name="description" rows={2} defaultValue={p.description ?? ""} className="input" /></Field>
+            <Field label="Billing status"><select name="priceStatus" defaultValue={p.priceStatus ?? ""} className="input"><option value="">—</option>{PRICE_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}</select></Field>
+            {showMoney ? <Field label="Amount ($, before tax)"><input name="priceAmount" inputMode="decimal" defaultValue={p.priceAmount?.toString() ?? ""} className="input" /></Field> : <div />}
+            <Field label="Pricing note" className="sm:col-span-2"><input name="priceNote" defaultValue={p.priceNote ?? ""} placeholder="e.g. Included in 12, Ongoing bill" className="input" /></Field>
           </fieldset>
           {canEdit ? <Submit>Save details</Submit> : null}
         </ActionForm>

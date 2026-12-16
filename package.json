@@ -37,6 +37,7 @@
     "react-dom": "^19.1.10",
     "recharts": "^3.11.1",
     "server-only": "^0.0.1",
+    "web-push": "^4.0.0",
     "zod": "^3.25.76"
   },
   "devDependencies": {
@@ -47,6 +48,7 @@
     "@types/pdfkit": "^0.17.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/web-push": "^3.6.4",
     "postcss": "^8.5.33",
     "prisma": "^6.19.3",
     "tailwindcss": "^4.3.5",

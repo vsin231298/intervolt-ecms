@@ -248,6 +248,7 @@ model User {
   eventAttendance CalendarEventAttendee[]
   fieldUpdates    FieldUpdate[]
   inviteLinks     InviteLink[]
+  pushSubs        PushSubscription[]
 }
 
 /// One-time link that lets someone set their own password (new invite or forgotten password).
@@ -1693,4 +1694,19 @@ model BillingSheetLine {
   description String
   quantity    Decimal      @db.Decimal(12, 2)
   unitPrice   Decimal?     @db.Decimal(12, 2)
+}
+
+/// A phone / computer that gets notifications from the app installed on its home screen (Web Push).
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+  lastOkAt  DateTime?
+
+  @@index([userId])
 }

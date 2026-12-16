@@ -1,4 +1,5 @@
 import { Heartbeat } from "@/components/Heartbeat";
+import { PushToggle } from "@/components/PushToggle";
 import Link from "next/link";
 import { BackButton } from "@/components/BackButton";
 import { redirect } from "next/navigation";
@@ -67,7 +68,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="min-h-screen">
       <Sidebar items={items} />
-      <Heartbeat />
+      <Heartbeat unread={unread} />
       <div className="lg:pl-60">
         <header className="no-print sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 pl-14 backdrop-blur lg:pl-6">
           <BackButton home={office ? "/dashboard" : "/field"} />
@@ -78,6 +79,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </form>
           ) : <div className="flex-1 text-sm font-semibold text-slate-700">Intervolt Field</div>}
           <div className="ml-auto flex items-center gap-1">
+            <PushToggle compact />
             <Link href="/notifications" className="relative rounded-md p-2 text-slate-600 hover:bg-slate-100" aria-label="Notifications">
               <Bell className="h-5 w-5" />
               {unread ? <span className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-red-500 px-1 text-center text-[11px] font-semibold text-white">{unread > 99 ? "99+" : unread}</span> : null}

@@ -315,10 +315,16 @@ async function userNames(ids: string[]) {
 
 /** A chat attachment, only for members of that chat. */
 export async function readMessageAttachment(actor: Actor, id: string) {
+  const a = await messageAttachmentFor(actor, id);
+  return { attachment: a, data: await storage().get(a.storageKey) };
+}
+
+/** The attachment record, if this person is in that chat (the file itself is not read). */
+export async function messageAttachmentFor(actor: Actor, id: string) {
   const a = await prisma.messageAttachment.findUnique({ where: { id }, include: { message: { select: { conversationId: true } } } });
   if (!a) throw new NotFoundError("File");
   await memberOf(actor, a.message.conversationId);
-  return { attachment: a, data: await storage().get(a.storageKey) };
+  return a;
 }
 
 // ─────────────── Send a document to people ───────────────

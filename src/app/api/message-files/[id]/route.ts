@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { currentUser } from "@/lib/auth";
-import { readMessageAttachment } from "@/services/team";
+import { messageAttachmentFor } from "@/services/team";
 import { UserError } from "@/lib/errors";
+import { storage } from "@/lib/storage";
+import { etagMatches, fileResponse, notModified, type FileResponseOptions } from "@/lib/fileResponse";
 
 /** Chat photo / document. Only members of that chat can open it. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -9,18 +11,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!actor) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   const { id } = await params;
   try {
-    const { attachment: a, data } = await readMessageAttachment(actor, id);
+    const a = await messageAttachmentFor(actor, id);
     const inline = new URL(req.url).searchParams.get("inline") === "1" && /^(image\/(png|jpe?g|gif|webp|bmp)|application\/pdf)/.test(a.mimeType);
-    return new NextResponse(new Uint8Array(data), {
-      headers: {
-        "Content-Type": inline ? a.mimeType : a.mimeType || "application/octet-stream",
-        "Content-Length": String(data.length),
-        "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(a.fileName)}`,
-        "Cache-Control": "private, max-age=3600",
-        "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
-      },
-    });
+    const opts: FileResponseOptions = { fileName: a.fileName, contentType: a.mimeType, inline, etag: `${a.id}-${inline ? "i" : "a"}`, immutable: true };
+    if (etagMatches(req, opts.etag)) return notModified(opts);
+    const { body, size } = await storage().open(a.storageKey);
+    return fileResponse(body, { ...opts, size });
   } catch (e) {
     const status = e instanceof UserError ? 404 : 500;
     if (status === 500) console.error(e);

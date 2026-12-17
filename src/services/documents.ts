@@ -153,6 +153,13 @@ export async function setVersionApproval(actor: Actor, versionId: string, status
 
 /** Permission check + bytes for a download. Field users may only download files of jobs assigned to them. */
 export async function readVersionForDownload(actor: Actor, versionId: string) {
+  const v = await versionForDownload(actor, versionId);
+  const data = await storage().get(v.storageKey);
+  return { version: v, data };
+}
+
+/** The revision, if this person may open it (the file itself is not read). */
+export async function versionForDownload(actor: Actor, versionId: string) {
   const v = await prisma.documentVersion.findUnique({ where: { id: versionId }, include: { document: true } });
   if (!v) throw new NotFoundError("File");
   if (!can(actor.role, "documents.view")) {
@@ -163,8 +170,7 @@ export async function readVersionForDownload(actor: Actor, versionId: string) {
     if (!ok) throw new ForbiddenError();
   }
   if (!v.document.projectId && !can(actor.role, "company.documents") && !can(actor.role, "documents.view")) throw new ForbiddenError();
-  const data = await storage().get(v.storageKey);
-  return { version: v, data };
+  return v;
 }
 
 /** Office decides which job documents the crew can open on their phones. */

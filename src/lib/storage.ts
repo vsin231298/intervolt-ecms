@@ -1,6 +1,8 @@
 import crypto from "crypto";
 import fs from "fs/promises";
+import { createReadStream } from "fs";
 import path from "path";
+import { Readable } from "stream";
 import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 
 /**
@@ -10,6 +12,8 @@ import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3
 export interface StorageDriver {
   put(key: string, data: Buffer, contentType: string): Promise<void>;
   get(key: string): Promise<Buffer>;
+  /** Read a file as a stream, so a download can start before the whole file is loaded. */
+  open(key: string): Promise<{ body: ReadableStream<Uint8Array>; size: number }>;
 }
 
 class LocalDriver implements StorageDriver {
@@ -26,6 +30,11 @@ class LocalDriver implements StorageDriver {
   }
   async get(key: string) {
     return fs.readFile(this.resolve(key));
+  }
+  async open(key: string) {
+    const p = this.resolve(key);
+    const st = await fs.stat(p);
+    return { body: Readable.toWeb(createReadStream(p)) as ReadableStream<Uint8Array>, size: st.size };
   }
 }
 
@@ -50,6 +59,10 @@ class S3Driver implements StorageDriver {
     const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
     const bytes = await res.Body!.transformToByteArray();
     return Buffer.from(bytes);
+  }
+  async open(key: string) {
+    const res = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    return { body: res.Body!.transformToWebStream() as ReadableStream<Uint8Array>, size: Number(res.ContentLength ?? 0) };
   }
 }
 

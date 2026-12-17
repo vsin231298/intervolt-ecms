@@ -9,15 +9,48 @@ import path from "path";
  */
 export const sharePointRoot = () => process.env.SHAREPOINT_LOCAL_DIR || "";
 
+// The share is on another computer, so every look at it is a trip over the network.
+// Remember the answers that rarely change for a short while instead of asking on every page.
+const REMEMBER_MS = 30_000;
+let readyCache: { at: number; ok: boolean } | null = null;
+let rootCache: { at: number; root: string; real: string } | null = null;
+
 export async function sharePointReady() {
   const root = sharePointRoot();
   if (!root) return false;
+  if (readyCache && readyCache.ok && Date.now() - readyCache.at < REMEMBER_MS) return true;
+  let ok = false;
   try {
-    const entries = await fs.readdir(root);
-    return entries.length > 0;
+    // Only needs to see one entry, not list the whole top folder.
+    const dir = await fs.opendir(root);
+    try { ok = (await dir.read()) !== null; } finally { await dir.close().catch(() => undefined); }
   } catch {
-    return false;
+    ok = false;
   }
+  readyCache = { at: Date.now(), ok };
+  return ok;
+}
+
+async function realRoot() {
+  const root = sharePointRoot();
+  if (rootCache && rootCache.root === root && Date.now() - rootCache.at < REMEMBER_MS) return rootCache.real;
+  const real = await fs.realpath(root);
+  rootCache = { at: Date.now(), root, real };
+  return real;
+}
+
+/** Run fn over items, a few at a time, keeping the order. */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
 }
 
 /** Clean a relative path: forward slashes, no leading slash, no "." or ".." parts. */
@@ -27,7 +60,7 @@ export function cleanRel(rel: string | null | undefined) {
 
 /** Absolute path for a relative one, refusing anything that escapes the root (also through links). */
 export async function resolveInside(rel: string) {
-  const root = await fs.realpath(sharePointRoot());
+  const root = await realRoot();
   const abs = await fs.realpath(path.join(root, cleanRel(rel)));
   if (abs !== root && !abs.startsWith(root + path.sep)) throw new Error("Outside the project files folder");
   return abs;
@@ -40,16 +73,20 @@ const hidden = (n: string) => n.startsWith(".") || n.startsWith("~$") || n === "
 export async function listFolder(rel: string): Promise<SpEntry[]> {
   const base = cleanRel(rel);
   const abs = await resolveInside(base);
-  const names = (await fs.readdir(abs)).filter((n) => !hidden(n));
-  const out: SpEntry[] = [];
-  for (const name of names) {
+  const dirents = (await fs.readdir(abs, { withFileTypes: true })).filter((d) => !hidden(d.name));
+  // Looking up each file's size and date is one trip to the file server per file:
+  // do several at once instead of one after another. Folders show neither, so they need no trip.
+  const found = await mapLimit(dirents, 16, async (d): Promise<SpEntry | null> => {
+    const rel = base ? `${base}/${d.name}` : d.name;
+    if (d.isDirectory()) return { name: d.name, rel, folder: true, size: 0, modified: new Date(0) };
     try {
-      const st = await fs.stat(path.join(abs, name));
-      out.push({ name, rel: base ? `${base}/${name}` : name, folder: st.isDirectory(), size: st.size, modified: st.mtime });
+      const st = await fs.stat(path.join(abs, d.name));
+      return { name: d.name, rel, folder: st.isDirectory(), size: st.size, modified: st.mtime };
     } catch {
-      // unreadable entry (e.g. a broken OneDrive placeholder): skip it
+      return null; // unreadable entry (e.g. a broken OneDrive placeholder): skip it
     }
-  }
+  });
+  const out = found.filter((e): e is SpEntry => e !== null);
   return out.sort((a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
 

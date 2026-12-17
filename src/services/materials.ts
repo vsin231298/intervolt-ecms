@@ -126,6 +126,12 @@ export async function tagRequestJob(actor: Actor, id: string, projectId: string 
 
 /** File on a request: requester, office, or anyone on the tagged job. */
 export async function readMaterialFile(actor: Actor, fileId: string) {
+  const f = await materialFileFor(actor, fileId);
+  return { file: f, data: await storage().get(f.storageKey) };
+}
+
+/** The photo / slip record, if this person may open it (the file itself is not read). */
+export async function materialFileFor(actor: Actor, fileId: string) {
   const f = await prisma.materialRequestFile.findUnique({ where: { id: fileId }, include: { materialRequest: true } });
   if (!f) throw new NotFoundError("File");
   const mr = f.materialRequest;
@@ -133,7 +139,7 @@ export async function readMaterialFile(actor: Actor, fileId: string) {
     if (!mr.projectId) throw new ForbiddenError();
     await assertFieldAccess(actor, mr.projectId);
   }
-  return { file: f, data: await storage().get(f.storageKey) };
+  return f;
 }
 
 const STEP = {

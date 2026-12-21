@@ -73,10 +73,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="min-h-screen">
-      {holiday.theme ? <HolidayColours holiday={holiday.theme} /> : null}
       <Sidebar items={items} />
       <Heartbeat />
-      <DayChange timeZone={TZ} />
       <div className="lg:pl-60">
         <header className="no-print sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 pl-14 backdrop-blur lg:pl-6">
           <BackButton home={office ? "/dashboard" : "/field"} />
@@ -109,8 +107,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </div>
         </header>
         {holiday.preview ? <StopPreview name={holiday.theme.name} /> : null}
-        {holiday.theme ? <HolidayBand holiday={holiday.theme} /> : null}
+        {holiday.theme ? <><HolidayColours holiday={holiday.theme} /><HolidayBand holiday={holiday.theme} /></> : null}
         <main className="mx-auto max-w-[1500px] p-4 sm:p-6">{children}</main>
+        <DayChange timeZone={TZ} />
       </div>
     </div>
   );

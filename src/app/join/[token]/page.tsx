@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { inviteFor } from "@/lib/auth";
+import { activeHoliday } from "@/services/holidays";
+import { HolidayColours, HolidayScene } from "@/components/HolidayTheme";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { acceptInviteAction } from "@/app/actions/auth";
 
@@ -9,9 +11,11 @@ export const metadata = { title: "Create your password" };
 export default async function JoinPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const link = await inviteFor(token);
+  const { theme } = await activeHoliday();
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-900 to-slate-900 p-4">
-      <div className="w-full max-w-sm">
+    <div className="relative flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-900 to-slate-900 p-4">
+      {theme ? <><HolidayColours holiday={theme} /><HolidayScene holiday={theme} /></> : null}
+      <div className="relative w-full max-w-sm">
         <div className="mb-6 text-center">
           <div className="inline-block rounded-lg bg-white px-5 py-3 shadow">
             {/* eslint-disable-next-line @next/next/no-img-element */}

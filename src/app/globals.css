@@ -88,3 +88,13 @@ details > summary::-webkit-details-marker {
 
 /* top loading bar (app/(app)/loading.tsx) */
 @keyframes loadbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+
+/* Holiday themes (components/HolidayTheme.tsx) */
+@keyframes holiday-fall { from { transform: translate3d(0, -20px, 0) rotate(0deg); } to { transform: translate3d(24px, var(--fall), 0) rotate(300deg); } }
+@keyframes holiday-glow { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.holiday-piece { position: absolute; top: 0; transform: translateY(-20px); animation: holiday-fall linear both; }
+.holiday-bulb { animation: holiday-glow 3.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .holiday-piece { display: none; }
+  .holiday-bulb { animation: none; }
+}

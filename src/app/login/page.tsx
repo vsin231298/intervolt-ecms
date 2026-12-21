@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth";
+import { activeHoliday } from "@/services/holidays";
+import { HolidayColours, HolidayScene } from "@/components/HolidayTheme";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { loginAction } from "@/app/actions/auth";
 
@@ -8,15 +10,18 @@ export const metadata = { title: "Sign in" };
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   if (await currentUser()) redirect("/");
   const { next } = await searchParams;
+  const { theme } = await activeHoliday();
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-900 to-slate-900 p-4">
-      <div className="w-full max-w-sm">
+    <div className="relative flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-900 to-slate-900 p-4">
+      {theme ? <><HolidayColours holiday={theme} /><HolidayScene holiday={theme} /></> : null}
+      <div className="relative w-full max-w-sm">
         <div className="mb-6 text-center">
           <div className="inline-block rounded-lg bg-white px-5 py-3 shadow">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/logo.png" alt="Intervolt Electric Ltd." className="h-16 w-auto" />
           </div>
           <div className="mt-3 text-sm text-slate-300">Contracting Management System</div>
+          {theme?.greeting ? <div className="mt-2 text-lg font-semibold text-white">{theme.greeting}</div> : null}
         </div>
         <div className="card p-6">
           <h1 className="mb-4 text-lg font-semibold">Sign in</h1>

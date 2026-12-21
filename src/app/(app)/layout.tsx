@@ -10,6 +10,11 @@ import { isMaterialOffice } from "@/services/materials";
 import { prisma } from "@/lib/db";
 import { Sidebar, type NavItem } from "@/components/Sidebar";
 import { logoutAction } from "@/app/actions/auth";
+import { activeHoliday } from "@/services/holidays";
+import { HolidayBand, HolidayColours } from "@/components/HolidayTheme";
+import { DayChange } from "@/components/DayChange";
+import { StopPreview } from "@/components/HolidayEditor";
+import { TZ } from "@/lib/dates";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
@@ -27,6 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const matOffice = isMaterialOffice(user);
   const matPending = matOffice ? await prisma.materialRequest.count({ where: { status: "REQUESTED" } }) : 0;
   const matDelivered = can(r, "field.use") ? await prisma.materialRequest.count({ where: { requestedById: user.id, status: "DELIVERED" } }) : 0;
+  const holiday = await activeHoliday(user);
   const items: NavItem[] = [];
   const add = (cond: boolean, it: NavItem) => cond && items.push(it);
   const office = !isFieldOnly(r);
@@ -62,6 +68,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   add(can(r, "reports.view"), { href: "/reports", label: "Reports", icon: "BarChart3", section: "Company" });
   add(can(r, "admin.users"), { href: "/admin/users", label: "Users & Roles", icon: "UserCog", section: "Admin" });
   add(can(r, "admin.settings"), { href: "/admin/settings", label: "Settings", icon: "Settings", section: "Admin" });
+  add(can(r, "admin.settings"), { href: "/admin/holidays", label: "Holiday Themes", icon: "PartyPopper", section: "Admin" });
   add(can(r, "admin.audit"), { href: "/admin/audit", label: "Audit Log", icon: "ShieldCheck", section: "Admin" });
 
   return (
@@ -99,7 +106,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </details>
           </div>
         </header>
+        {holiday.preview ? <StopPreview name={holiday.theme.name} /> : null}
+        {holiday.theme ? <><HolidayColours holiday={holiday.theme} /><HolidayBand holiday={holiday.theme} /></> : null}
         <main className="mx-auto max-w-[1500px] p-4 sm:p-6">{children}</main>
+        <DayChange timeZone={TZ} />
       </div>
     </div>
   );

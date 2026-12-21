@@ -1,4 +1,5 @@
 import { prisma, type Tx } from "./db";
+import { HOLIDAY_DEFAULTS } from "./holidays";
 
 /**
  * Configurable business rules. Defaults below are ASSUMPTIONS pending confirmation by Intervolt
@@ -102,6 +103,9 @@ export const SETTING_DEFAULTS = {
     { key: "payments", name: "Payment received", mandatory: true, autoCheck: "PAYMENTS_RECEIVED" },
   ],
   "email.enabled": false,
+  /** Holiday themes (Admin → Holiday Themes). */
+  "holiday.enabled": true,
+  "holiday.list": HOLIDAY_DEFAULTS,
 } as const;
 
 export type SettingKey = keyof typeof SETTING_DEFAULTS;

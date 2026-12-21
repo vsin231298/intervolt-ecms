@@ -76,6 +76,7 @@ nano .env        # (Windows: notepad .env)
 ```
 Change every `CHANGE_ME` value. Use long random passwords; you can make one with `openssl rand -hex 24`.
 Set `ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_PASSWORD` for your own first login.
+To have the app email invites and reminders from a free Microsoft 365 shared mailbox, follow [EMAIL.md](EMAIL.md).
 
 ## Step 4 — Start
 

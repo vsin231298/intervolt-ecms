@@ -20,5 +20,5 @@ These rules were not specified, so the system uses the defaults below. Change mo
 | 14 | Who sees money | Admin, PM, Estimator, Procurement, Accounting and Read-only can see costs and billing; Site Supervisor and Electrician cannot | Ask for a change (code) |
 | 15 | Electricians | See only jobs they are scheduled on today or are team members of | Schedule them on the Labour tab |
 | 16 | Work order numbers | One sequence for all job types: WO-YYYY-#### | Prefix in Settings |
-| 17 | Email | The system notifies inside the app (bell icon). Sending emails is not switched on; it can be added later with a free SMTP account | — |
+| 17 | Email | The system notifies inside the app (bell icon). Emails can be sent from a free Microsoft 365 shared mailbox (docs/EMAIL.md) or any SMTP mailbox | — |
 | 18 | QuickBooks | Not connected yet; claims pipeline and reports export to Excel for now | Future integration |

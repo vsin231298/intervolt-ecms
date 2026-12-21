@@ -35,7 +35,7 @@ describe("email through a Microsoft 365 shared mailbox", () => {
 
     expect(calls.filter((c) => c.url.includes("login.microsoftonline.com/tenant/"))).toHaveLength(1);
     const sends = calls.filter((c) => c.url.includes("graph.microsoft.com"));
-    expect(sends[0].url).toBe("https://graph.microsoft.com/v1.0/users/noreply%40intervoltelectric.com/sendMail");
+    expect(sends[0].url).toBe("https://graph.microsoft.com/v1.0/users/no-reply%40intervoltelectric.com/sendMail");
     expect((sends[0].init.headers as Record<string, string>).Authorization).toBe("Bearer tok");
     const body = JSON.parse(String(sends[0].init.body));
     expect(body.message.body).toEqual({ contentType: "HTML", content: "<b>hi</b>" });

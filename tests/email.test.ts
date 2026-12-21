@@ -21,7 +21,7 @@ describe("email through a Microsoft 365 shared mailbox", () => {
   });
 
   it("signs in once and sends as the shared mailbox, with the logo inline", async () => {
-    Object.assign(process.env, { M365_TENANT_ID: "tenant", M365_CLIENT_ID: "client", M365_CLIENT_SECRET: "secret", M365_SENDER: "noreply@intervoltelectric.com" });
+    Object.assign(process.env, { M365_TENANT_ID: "tenant", M365_CLIENT_ID: "client", M365_CLIENT_SECRET: "secret", M365_SENDER: "no-reply@intervoltelectric.com" });
     const calls: { url: string; init: RequestInit }[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
       calls.push({ url, init });
@@ -46,7 +46,7 @@ describe("email through a Microsoft 365 shared mailbox", () => {
   });
 
   it("reports a failure instead of throwing", async () => {
-    Object.assign(process.env, { M365_TENANT_ID: "tenant", M365_CLIENT_ID: "client", M365_CLIENT_SECRET: "wrong", M365_SENDER: "noreply@intervoltelectric.com" });
+    Object.assign(process.env, { M365_TENANT_ID: "tenant", M365_CLIENT_ID: "client", M365_CLIENT_SECRET: "wrong", M365_SENDER: "no-reply@intervoltelectric.com" });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "invalid_client" }), { status: 401 })));
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await sendEmail("a@b.c", "Hi", "x")).toEqual({ sent: false, error: "The email could not be sent" });

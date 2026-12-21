@@ -46,6 +46,16 @@ Test-ServicePrincipalAuthorization -Identity <client-id> -Resource noreply@inter
 
 It can take up to about 30 minutes for the permission to start working.
 
+**Already granted `Mail.Send` in Entra with admin consent?** That also works, as long as it is limited
+with an Application Access Policy (otherwise the app can send as anyone):
+
+```powershell
+New-DistributionGroup -Name "ECMS mail senders" -Type Security -Members noreply@intervoltelectric.com
+New-ApplicationAccessPolicy -AppId <client-id> -PolicyScopeGroupId "ECMS mail senders" -AccessRight RestrictAccess -Description "Intervolt ECMS sends only as noreply"
+Test-ApplicationAccessPolicy -Identity noreply@intervoltelectric.com -AppId <client-id>   # Granted
+Test-ApplicationAccessPolicy -Identity someone.else@intervoltelectric.com -AppId <client-id>   # Denied
+```
+
 Microsoft's guide: https://learn.microsoft.com/exchange/permissions-exo/application-rbac
 
 ## 4. Put the values in the app's `.env`

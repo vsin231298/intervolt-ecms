@@ -17,7 +17,7 @@ function SendLink({ result, to, name, lead }: { result: Sent; to: string; name: 
   return (
     <div className="space-y-3">
       <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
-        {lead} {result.email.sent ? <>The invite was emailed to <b>{to}</b>. Text it to {name} as well:</> : <>Email isn&apos;t set up in this app yet, so send it yourself:</>}
+        {lead} {result.email.sent ? <>The invite was emailed to <b>{to}</b>. Text it to {name} as well:</> : result.email.error === "Email is not set up" ? <>Email isn&apos;t set up in this app yet, so send it yourself:</> : <>The email couldn&apos;t be sent (the reason is in the app log), so send it yourself:</>}
       </p>
       <textarea readOnly value={text} rows={5} className="input w-full text-xs" onFocus={(e) => e.currentTarget.select()} />
       <div className="flex flex-wrap gap-2">

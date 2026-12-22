@@ -30,15 +30,22 @@ describe("which theme is on", () => {
   });
   it("skips holidays that are off and one-time days in other years", () => {
     expect(on("2026-12-25", edit("christmas", { enabled: false }))).toBeNull();
-    const once = edit("halloween", { id: "diwali", month: 11, day: 8, year: 2026 });
-    expect(on("2026-11-08", once)).toBe("diwali");
+    const once = edit("halloween", { id: "open-house", month: 11, day: 8, year: 2026 });
+    expect(on("2026-11-08", once)).toBe("open-house");
     expect(on("2027-11-08", once)).toBeNull();
-    expect(nextShowing(once.find((h) => h.id === "diwali")!, parseDate("2026-12-01")!)).toBeNull();
+    expect(nextShowing(once.find((h) => h.id === "open-house")!, parseDate("2026-12-01")!)).toBeNull();
   });
   it("built-in colours are readable and survive the same checks as edits", () => {
     expect(parseHolidays(HOLIDAY_DEFAULTS)).toEqual(HOLIDAY_DEFAULTS);
     for (const h of HOLIDAY_DEFAULTS) expect(whiteContrast(h.main)).toBeGreaterThanOrEqual(4.5);
     expect(parseHolidays([{ id: "x" }])).toBe(HOLIDAY_DEFAULTS);
+  });
+  it("every built-in day has its own picture, and lists saved before pictures existed keep their edits", () => {
+    expect(new Set(HOLIDAY_DEFAULTS.map((h) => h.scene)).size).toBe(HOLIDAY_DEFAULTS.length);
+    const old = HOLIDAY_DEFAULTS.map(({ scene: _scene, ...h }) => ({ ...h, lights: true, greeting: "Edited" }));
+    const parsed = parseHolidays([...old, { ...old[0], id: "custom-1" }]);
+    expect(parsed.map((h) => h.scene)).toEqual([...HOLIDAY_DEFAULTS.map((h) => h.scene), "lights"]);
+    expect(parsed[0].greeting).toBe("Edited");
   });
 });
 

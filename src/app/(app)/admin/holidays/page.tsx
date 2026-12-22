@@ -17,7 +17,7 @@ export default async function HolidaysPage() {
   const rows = list
     .map((h) => ({ h, next: nextShowing(h, now) }))
     .sort((a, b) => (a.next?.from.getTime() ?? Infinity) - (b.next?.from.getTime() ?? Infinity));
-  const blank: Holiday = { id: "new", name: "", enabled: true, rule: "date", month: now.getUTCMonth() + 1, day: now.getUTCDate(), year: null, daysBefore: 0, daysAfter: 0, main: "#1e3962", accent: "#d4521c", greeting: "", lights: true, falling: "none" };
+  const blank: Holiday = { id: "new", name: "", enabled: true, rule: "date", month: now.getUTCMonth() + 1, day: now.getUTCDate(), year: null, daysBefore: 0, daysAfter: 0, main: "#1e3962", accent: "#d4521c", greeting: "", scene: "lights", falling: "none" };
   return (
     <div className="max-w-4xl space-y-6">
       <PageHeader title="Holiday themes" subtitle="On these days the app changes its colours and shows a greeting for everyone, then goes back to normal by itself." actions={
@@ -43,7 +43,7 @@ export default async function HolidaysPage() {
         ))}
       </div>
       <Card title="Add another day">
-        <p className="mb-4 text-sm text-slate-600">For example a company anniversary or Diwali. If the date moves each year, untick &quot;Every year&quot; and update it when the next one is known.</p>
+        <p className="mb-4 text-sm text-slate-600">For example a company anniversary. If the date moves each year, untick &quot;Every year&quot; and update it when the next one is known.</p>
         <HolidayEditor holiday={blank} dateYear={now.getUTCFullYear()} fresh />
       </Card>
     </div>

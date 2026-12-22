@@ -8,6 +8,10 @@ import { DAY } from "./dates";
 export const FALLING = ["none", "snow", "confetti", "leaves"] as const;
 export type Falling = (typeof FALLING)[number];
 
+/** The drawing in the strip and on the sign-in page. */
+export const SCENES = ["christmas", "fireworks", "canada", "harvest", "halloween", "lights", "none"] as const;
+export type Scene = (typeof SCENES)[number];
+
 const hex = z.string().trim().toLowerCase().regex(/^#[0-9a-f]{6}$/, "Pick a colour");
 export const holidaySchema = z.object({
   id: z.string().regex(/^[a-z0-9-]{1,40}$/),
@@ -17,32 +21,39 @@ export const holidaySchema = z.object({
   rule: z.enum(["date", "thanksgiving"]),
   month: z.number().int().min(1).max(12),
   day: z.number().int().min(1).max(31),
-  /** Only that year (for days that move, like Diwali); null = every year. */
+  /** Only that year (for days that move); null = every year. */
   year: z.number().int().min(2000).max(2200).nullable(),
   daysBefore: z.number().int().min(0, "Use 0 to 60 days").max(60, "Use 0 to 60 days"),
   daysAfter: z.number().int().min(0, "Use 0 to 60 days").max(60, "Use 0 to 60 days"),
   main: hex.refine((c) => whiteContrast(c) >= 4.5, "Too light for white text. Pick a darker colour"),
   accent: hex.refine((c) => whiteContrast(c) >= 3, "Too light for white text. Pick a darker colour"),
   greeting: z.string().trim().max(120),
-  lights: z.boolean(),
+  scene: z.enum(SCENES),
   falling: z.enum(FALLING),
 });
 export type Holiday = z.infer<typeof holidaySchema>;
 
 const builtIn = (h: Pick<Holiday, "id" | "name" | "month" | "day" | "main" | "accent" | "greeting"> & Partial<Holiday>): Holiday =>
-  ({ enabled: true, rule: "date", year: null, daysBefore: 0, daysAfter: 0, lights: true, falling: "none", ...h });
+  ({ enabled: true, rule: "date", year: null, daysBefore: 0, daysAfter: 0, scene: "lights", falling: "none", ...h });
 
 export const HOLIDAY_DEFAULTS: Holiday[] = [
-  builtIn({ id: "christmas", name: "Christmas", month: 12, day: 25, daysBefore: 1, daysAfter: 1, main: "#14532d", accent: "#c62828", greeting: "Merry Christmas from Intervolt Electric", falling: "snow" }),
-  builtIn({ id: "new-year", name: "New Year", month: 1, day: 1, daysBefore: 1, main: "#2e2a5e", accent: "#a16207", greeting: "Happy New Year from Intervolt Electric", falling: "confetti" }),
-  builtIn({ id: "canada-day", name: "Canada Day", month: 7, day: 1, main: "#a31621", accent: "#d62839", greeting: "Happy Canada Day", falling: "confetti" }),
-  builtIn({ id: "thanksgiving", name: "Thanksgiving", rule: "thanksgiving", month: 10, day: 12, main: "#6b3410", accent: "#c2570c", greeting: "Happy Thanksgiving", falling: "leaves" }),
-  builtIn({ id: "halloween", name: "Halloween", month: 10, day: 31, main: "#3b1d5e", accent: "#d4521c", greeting: "Happy Halloween" }),
+  builtIn({ id: "christmas", name: "Christmas", month: 12, day: 25, daysBefore: 1, daysAfter: 1, main: "#14532d", accent: "#c62828", greeting: "Merry Christmas from Intervolt Electric", scene: "christmas", falling: "snow" }),
+  builtIn({ id: "new-year", name: "New Year", month: 1, day: 1, daysBefore: 1, main: "#2b2b36", accent: "#a16207", greeting: "Happy New Year from Intervolt Electric", scene: "fireworks" }),
+  builtIn({ id: "canada-day", name: "Canada Day", month: 7, day: 1, main: "#a31621", accent: "#d62839", greeting: "Happy Canada Day", scene: "canada", falling: "confetti" }),
+  builtIn({ id: "thanksgiving", name: "Thanksgiving", rule: "thanksgiving", month: 10, day: 12, main: "#6b3410", accent: "#c2570c", greeting: "Happy Thanksgiving", scene: "harvest", falling: "leaves" }),
+  builtIn({ id: "halloween", name: "Halloween", month: 10, day: 31, main: "#3b1d5e", accent: "#d4521c", greeting: "Happy Halloween", scene: "halloween" }),
 ];
+
+/** Lists saved before scenes existed only had lights on or off: give the built-in days their own scene. */
+function withScene(raw: unknown) {
+  if (typeof raw !== "object" || raw === null || "scene" in raw) return raw;
+  const { lights, ...h } = raw as Record<string, unknown>;
+  return { ...h, scene: HOLIDAY_DEFAULTS.find((d) => d.id === h.id)?.scene ?? (lights ? "lights" : "none") };
+}
 
 /** Saved list, or the originals when nothing (or something unreadable) is saved. */
 export function parseHolidays(raw: unknown): Holiday[] {
-  const r = z.array(holidaySchema).safeParse(raw);
+  const r = z.array(z.preprocess(withScene, holidaySchema)).safeParse(raw);
   return r.success ? r.data : HOLIDAY_DEFAULTS;
 }
 

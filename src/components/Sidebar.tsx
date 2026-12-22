@@ -56,11 +56,11 @@ export function Sidebar({ items }: { items: NavItem[] }) {
       <div className="lg:hidden"><button type="button" onClick={() => setOpen(true)} className="btn btn-ghost fixed left-2 top-2 z-40" aria-label="Open menu">
         <Menu className="h-5 w-5" />
       </button></div>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col bg-brand-900 lg:flex">{brand}{nav}</aside>
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col holiday-side bg-brand-900 lg:flex">{brand}{nav}</aside>
       {open ? (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-slate-900/50" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-64 flex-col bg-brand-900">
+          <aside className="absolute inset-y-0 left-0 flex w-64 flex-col holiday-side bg-brand-900">
             <button type="button" onClick={() => setOpen(false)} className="absolute right-2 top-3 p-2 text-slate-300" aria-label="Close menu"><X className="h-5 w-5" /></button>
             {brand}
             {nav}

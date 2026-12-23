@@ -2,13 +2,17 @@
 
 import { startTransition, useActionState, useEffect, useState } from "react";
 import type { ActionState } from "@/lib/action";
-import { themeVars, whiteContrast, type Falling, type Holiday } from "@/lib/holidays";
+import { themeVars, whiteContrast, type Falling, type Holiday, type Scene } from "@/lib/holidays";
 import { previewHolidayAction, resetHolidayAction, saveHolidayAction } from "@/app/actions/holidays";
 import { ActionForm, Submit } from "./ActionForm";
 import { HolidayBand } from "./HolidayTheme";
 import { Field } from "./ui";
 
 const FALLING_LABELS: Record<Falling, string> = { none: "Nothing", snow: "Snow", confetti: "Confetti", leaves: "Autumn leaves" };
+const SCENE_LABELS: Record<Scene, string> = {
+  christmas: "Snowy pines and snowman", fireworks: "City skyline and fireworks", canada: "Canadian flag", harvest: "Pumpkins and turkey",
+  halloween: "Haunted house and bats", lights: "String of lights", none: "No picture",
+};
 const pad = (n: number, len = 2) => String(n).padStart(len, "0");
 
 /** Edit one holiday with a live sample of how it will look. `fresh` = the "add a day" form. */
@@ -67,12 +71,12 @@ export function HolidayEditor({ holiday, dateYear, builtIn, fresh }: { holiday: 
             <Field label="Main colour"><input type="color" value={h.main} onChange={(e) => set("main", e.target.value)} className="input h-10 p-1" /></Field>
             <Field label="Second colour"><input type="color" value={h.accent} onChange={(e) => set("accent", e.target.value)} className="input h-10 p-1" /></Field>
           </div>
+          <Field label="Picture"><select value={h.scene} onChange={(e) => set("scene", e.target.value as Scene)} className="input">{Object.entries(SCENE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
           <Field label="Falling"><select value={h.falling} onChange={(e) => set("falling", e.target.value as Falling)} className="input">{Object.entries(FALLING_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
         </div>
         {warn ? <p className="text-sm text-amber-700">{warn} is too light to read white text on. Pick a darker one.</p> : null}
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
           <label className="flex items-center gap-2"><input type="checkbox" checked={h.enabled} onChange={(e) => set("enabled", e.target.checked)} className="h-4 w-4" /> Turn on for this day</label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={h.lights} onChange={(e) => set("lights", e.target.checked)} className="h-4 w-4" /> String of lights</label>
         </div>
         {state.error ? <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p> : null}
         {state.ok ? <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{state.message}</p> : null}

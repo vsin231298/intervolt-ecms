@@ -20,7 +20,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/brand/logo.png" alt="Intervolt Electric Ltd." className="h-16 w-auto" />
           </div>
-          <div className="mt-3 text-sm text-slate-300">Contracting Management System</div>
+          <div className={`mt-3 text-sm ${theme ? "text-white" : "text-slate-300"}`}>Contracting Management System</div>
           {theme?.greeting ? <div className="mt-2 text-lg font-semibold text-white">{theme.greeting}</div> : null}
         </div>
         <div className="card p-6">
@@ -38,7 +38,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <Submit className="btn btn-primary w-full" pendingText="Signing in…">Sign in</Submit>
           </ActionForm>
         </div>
-        <p className="mt-4 text-center text-xs text-slate-400">Forgot your password? Ask the office to send you a new link.</p>
+        <p className={`mt-4 text-center text-xs ${theme ? "text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.7)]" : "text-slate-400"}`}>Forgot your password? Ask the office to send you a new link.</p>
       </div>
     </div>
   );

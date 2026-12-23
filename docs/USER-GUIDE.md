@@ -34,7 +34,7 @@ Open the app address on the phone and sign in. Tip: use *Add to Home Screen* so 
 
 ## Office tips
 
-- **Holiday themes:** the app changes its colours and shows a greeting by itself on Christmas, New Year, Canada Day, Thanksgiving and Halloween. An admin can change the dates, colours and wording, add other days, preview a theme, or turn it all off under **Admin → Holiday Themes**.
+- **Holiday themes:** the app changes its colours, picture and greeting by itself on Christmas, New Year, Canada Day, Thanksgiving and Halloween. An admin can change the dates, picture, colours and wording, add other days, preview a theme, or turn it all off under **Admin → Holiday Themes**.
 - **Dashboard → Operations** lists everything needing attention (late deliveries, overdue invoices, pending timesheets, open issues, expiring certificates). Click a signal to jump to the list.
 - **Calendar** shows your meetings, inspections, tender deadlines, task due dates and deliveries. Switch to *Everyone* for the whole company.
 - **Employee Schedule** views by employee, by job or by date.

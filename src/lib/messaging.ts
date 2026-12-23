@@ -6,7 +6,7 @@ import nodemailer from "nodemailer";
  * Outgoing email (invites, password resets, reminders). Two ways to switch it on in .env:
  *
  * 1. Microsoft 365 shared mailbox (recommended, no licence and no password needed):
- *      M365_TENANT_ID, M365_CLIENT_ID, M365_CLIENT_SECRET, M365_SENDER (e.g. noreply@intervoltelectric.com)
+ *      M365_TENANT_ID, M365_CLIENT_ID, M365_CLIENT_SECRET, M365_SENDER (e.g. no-reply@intervoltelectric.com)
  *    The app sends through Microsoft Graph as that mailbox. See docs/EMAIL.md for the Entra setup.
  *
  * 2. Any SMTP mailbox with a username and password (kept as a fallback):
